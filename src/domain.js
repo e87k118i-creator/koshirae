@@ -512,3 +512,37 @@ export function importPurchaseCSV(text, data) {
   }
   return { purchases, skipped };
 }
+
+// Rebase an AI registration only; never merge conflicting edits to existing rows.
+export function mergeAIRegistration(base, proposed, current) {
+  const stable = (x) => JSON.stringify(x, function (key, value) {
+    return value && !Array.isArray(value) && typeof value === 'object'
+      ? Object.fromEntries(Object.keys(value).sort().map(k => [k, value[k]])) : value;
+  });
+  const same = (a,b) => stable(a) === stable(b);
+  const conflict = () => { throw Error('同じ資料・食材が別の画面で変更されました。入力は保持しています。変更内容を確認してください'); };
+  const merged = structuredClone(current);
+  if (base.schemaVersion !== current.schemaVersion) conflict();
+  // A reset or physical deletion must not be undone by a stale editor.
+  for (const key of collections) {
+    if (base[key].some(row => !current[key].some(x => x.id === row.id))) conflict();
+    if (!['ingredients','sources','recipes'].includes(key) && !same(base[key],proposed[key])) conflict();
+  }
+  for (const key of ['ingredients','sources','recipes']) {
+    for (const before of base[key]) if (!proposed[key].some(x => x.id === before.id)) conflict();
+    for (const row of proposed[key]) {
+      const before = base[key].find(x => x.id === row.id);
+      if (same(before,row)) continue;
+      const index = merged[key].findIndex(x => x.id === row.id);
+      const latest = merged[key][index];
+      if (!same(latest,before) && !same(latest,row)) conflict();
+      if (index < 0) merged[key].push(structuredClone(row));
+      else merged[key][index] = structuredClone(row);
+    }
+  }
+  for (const recipe of proposed.recipes.filter(r => !base.recipes.some(x => x.id === r.id))) {
+    if (recipe.lines.some(line => !merged.ingredients.some(i => i.id === line.ingredientId && !i.deletedAt))) conflict();
+    if (recipe.sourceId && !merged.sources.some(s => s.id === recipe.sourceId && !s.deletedAt)) conflict();
+  }
+  return validateBackup(merged);
+}
