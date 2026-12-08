@@ -12,6 +12,7 @@
     -apple-system, BlinkMacSystemFont, "Hiragino Kaku Gothic ProN", sans-serif;
   --font-heading: "Hiragino Mincho ProN", "Yu Mincho", serif;
   --opacity: 1;
+  --navigation-opacity: 1;
   --shadow: 0.04;
   --panel-gloss: linear-gradient(
     155deg,
@@ -143,7 +144,12 @@ strong {
   inset: 0 auto 0 0;
   width: 235px;
   padding: 38px 24px;
-  background: color-mix(in srgb, var(--paper) 90%, var(--accent));
+  --navigation-surface: color-mix(in srgb, var(--paper) 90%, var(--accent));
+  background: color-mix(
+    in srgb,
+    var(--navigation-surface) calc(var(--navigation-opacity) * 100%),
+    transparent
+  );
   display: flex;
   flex-direction: column;
 }
@@ -762,8 +768,13 @@ footer {
     width: 100%;
     padding: 7px 8px calc(7px + env(safe-area-inset-bottom));
     z-index: 10;
-    background: var(--panel);
-    border-top: 1px solid var(--line);
+    --navigation-surface: var(--panel);
+    border-top: 1px solid
+      color-mix(
+        in srgb,
+        var(--line) calc(var(--navigation-opacity) * 100%),
+        transparent
+      );
   }
   .sidebar .brand,
   .sidebar-note,
