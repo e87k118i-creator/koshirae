@@ -13,19 +13,21 @@
   --font-heading: "Hiragino Mincho ProN", "Yu Mincho", serif;
   --opacity: 1;
   --shadow: 0.04;
-  --panel-gloss:
-    radial-gradient(ellipse at 12% 0%, rgba(255, 255, 255, calc(var(--opacity) * 0.98)), transparent 64%),
-    linear-gradient(165deg,
-      rgba(255, 255, 255, calc(var(--opacity) * 0.9)) 0%,
-      rgba(255, 255, 255, calc(var(--opacity) * 0.3)) 28%,
-      rgba(105, 120, 80, calc(var(--opacity) * 0.07)) 60%,
-      rgba(105, 120, 80, calc(var(--opacity) * 0.13)) 100%);
+  --panel-gloss: linear-gradient(
+    155deg,
+    rgba(255, 255, 255, calc(var(--opacity) * 0.98)) 0%,
+    rgba(255, 255, 255, calc(var(--opacity) * 0.8)) 30%,
+    rgba(255, 255, 255, calc(var(--opacity) * 0.35)) 44%,
+    rgba(121, 139, 92, calc(var(--opacity) * 0.12)) 45%,
+    rgba(121, 139, 92, calc(var(--opacity) * 0.06)) 78%,
+    rgba(95, 111, 70, calc(var(--opacity) * 0.2)) 100%
+  );
   --panel-depth:
-    0 16px 30px rgba(40, 45, 20, calc(var(--shadow) * 2.5)),
-    0 4px 6px rgba(40, 45, 20, calc(var(--shadow) * 2)),
-    inset 0 2px 1px rgba(255, 255, 255, calc(var(--opacity) * 0.98)),
-    inset 1px 0 1px rgba(255, 255, 255, calc(var(--opacity) * 0.8)),
-    inset 0 -3px 3px rgba(80, 90, 55, calc(var(--shadow) * 1.5));
+    0 18px 32px rgba(35, 42, 20, calc(var(--shadow) * 3)),
+    0 5px 8px rgba(35, 42, 20, calc(var(--shadow) * 2.5)),
+    inset 0 3px 2px rgba(255, 255, 255, calc(var(--opacity) * 0.98)),
+    inset 2px 0 2px rgba(255, 255, 255, calc(var(--opacity) * 0.85)),
+    inset 0 -4px 3px rgba(80, 90, 55, calc(var(--shadow) * 2.5));
   --font-size: 16px;
   color-scheme: light;
   font-size: var(--font-size);
@@ -908,4 +910,23 @@ footer {
   .hero .eyebrow {
     font-size: 9px;
   }
+}
+
+.update-notice {
+  position: fixed;
+  z-index: 100;
+  top: calc(env(safe-area-inset-top, 0px) + 14px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(440px, calc(100% - 28px));
+  padding: 14px 18px;
+  border-radius: 16px;
+  background: #2f3d2d;
+  color: white;
+  box-shadow: 0 8px 28px #0003;
+}
+.update-notice button {
+  background: white;
+  color: #2f3d2d;
+  margin-left: 8px;
 }

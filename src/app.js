@@ -1554,8 +1554,29 @@ if (Cloud.signedIn()) {
 await applySettings();
 render();
 scheduleSync();
-if ("serviceWorker" in navigator)
-  navigator.serviceWorker.register("./sw.js").catch(() => {});
+if ("serviceWorker" in navigator) {
+  const hadController = Boolean(navigator.serviceWorker.controller);
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    if (!hadController || $(".update-notice")) return;
+    const notice = document.createElement("div");
+    notice.className = "update-notice";
+    notice.setAttribute("role", "status");
+    notice.innerHTML =
+      '新しい表示が使えます。<button type="button">更新する</button>';
+    notice.querySelector("button").addEventListener("click", () => {
+      if ($("#dialog").open) {
+        alert("入力中の画面を保存するか閉じてから、更新してください。");
+        return;
+      }
+      location.reload();
+    });
+    document.body.append(notice);
+  });
+  navigator.serviceWorker
+    .register("./sw.js", { updateViaCache: "none" })
+    .then((registration) => registration.update())
+    .catch(() => {});
+}
 setInterval(() => {
   if (document.visibilityState === "visible" && !$("#dialog").open)
     scheduleSync();
