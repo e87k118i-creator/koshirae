@@ -17,7 +17,10 @@ begin
  if not koshirae.finish_ai_request(r2,u,'production',true) or not koshirae.finish_ai_request(r2,u,'production',true) then raise exception 'idempotent finish'; end if;
  if koshirae.finish_ai_request(r2,u,'production',false) then raise exception 'success overwritten'; end if;
  insert into koshirae.ai_requests(request_id,owner_id,environment,input_hash,created_at,outcome)
- select gen_random_uuid(),u,'production',h,now()-interval '2 minutes','succeeded' from generate_series(1,19);
+ select gen_random_uuid(),u,'production',h,now()-interval '2 minutes','succeeded' from generate_series(1,98);
+ r:=gen_random_uuid();
+ if koshirae.reserve_ai_request_v2(r,u,'production',h)<>'accepted' then raise exception '100th success not admitted'; end if;
+ perform koshirae.finish_ai_request(r,u,'production',true);
  if koshirae.reserve_ai_request_v2(gen_random_uuid(),u,'production',h)<>'limited' then raise exception 'success limit'; end if;
  r:=gen_random_uuid();
  if koshirae.reserve_ai_request_v2(r,u,'preview',h)<>'accepted' then raise exception 'environment isolation'; end if;
@@ -32,11 +35,14 @@ begin
  perform koshirae.finish_ai_request(r2,v,'production',false);
  -- Rapid failed requests throttle independently, without charging successes.
  insert into koshirae.ai_requests(request_id,owner_id,environment,input_hash,outcome)
- select gen_random_uuid(),v,'preview',h,'failed' from generate_series(1,5);
+ select gen_random_uuid(),v,'preview',h,'failed' from generate_series(1,9);
+ r:=gen_random_uuid();
+ if koshirae.reserve_ai_request_v2(r,v,'preview',h)<>'accepted' then raise exception '10th attempt not admitted'; end if;
+ perform koshirae.finish_ai_request(r,v,'preview',false);
  if koshirae.reserve_ai_request_v2(gen_random_uuid(),v,'preview',h)<>'rate_limited' then raise exception 'rate guard'; end if;
  select count(*) into n from koshirae.ai_requests where environment='production' and created_at >= date_trunc('day',now() at time zone 'UTC') at time zone 'UTC';
  insert into koshirae.ai_requests(request_id,owner_id,environment,input_hash,outcome)
- select gen_random_uuid(),gen_random_uuid(),'production',h,'failed' from generate_series(1,100-n);
+ select gen_random_uuid(),gen_random_uuid(),'production',h,'failed' from generate_series(1,200-n);
  if koshirae.reserve_ai_request_v2(gen_random_uuid(),gen_random_uuid(),'production',h)<>'attempt_limited' then raise exception 'attempt guard'; end if;
  if koshirae.reserve_ai_request_v2(gen_random_uuid(),gen_random_uuid(),'preview',h)<>'accepted' then raise exception 'attempt guard crossed environments'; end if;
 end $$;
