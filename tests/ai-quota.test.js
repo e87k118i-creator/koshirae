@@ -43,7 +43,7 @@ test('rejected admission never calls provider or finalizer and identifies the co
  for(const admission of ['limited','attempt_limited','busy','rate_limited','duplicate']){
   const {handler,calls}=setup({admission});const response=await handler(req());assert.ok(response.status>=400);
   assert.equal(settled(calls).length,0);assert.ok(!calls.some(c=>c.url.includes('googleapis')));
-  const body=await response.text();if(admission==='limited')assert.match(body,/本番.*成功20回/);
+  const body=await response.text();if(admission==='limited')assert.match(body,/本番.*成功100回/);
   if(admission==='attempt_limited')assert.match(body,/試行上限/);
  }
 });
