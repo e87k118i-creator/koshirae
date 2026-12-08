@@ -53,7 +53,7 @@ export function createAIHandler({
         return reply(
           200,
           enabled ? "AI取り込みを利用できます" : "AI接続の設定待ちです",
-          { enabled, model: AI_MODEL, dailyLimit: 20 },
+          { enabled, model: AI_MODEL, dailyLimit: 100, dailyAttemptLimit: 200, minuteAttemptLimit: 10 },
         );
       if (!enabled)
         return reply(
@@ -124,14 +124,14 @@ export function createAIHandler({
       if (admission === "limited")
         return reply(
           429,
-          `${input.environment === "production" ? "本番" : "検証版"}の本日のAI解析成功20回の上限です。日本時間9時にリセットされます。失敗は含みません`,
+          `${input.environment === "production" ? "本番" : "検証版"}の本日のAI解析成功100回の上限です。日本時間9時にリセットされます。失敗は含みません`,
         );
       if (admission === "attempt_limited")
-        return reply(429, "無料枠保護のため、この環境の本日の試行上限に達しました。成功20回の上限とは別です。日本時間9時にリセットされます");
+        return reply(429, "無料枠保護のため、この環境全体の本日の試行上限200回に達しました。成功100回の上限とは別です。日本時間9時にリセットされます");
       if (admission === "busy")
         return reply(429, "この環境で解析中の資料があります。完了後にお試しください。中断された場合は最大3分で解除されます");
       if (admission === "rate_limited")
-        return reply(429, "短時間の連続実行を制限しています。1分ほど空けてお試しください。成功回数には加算していません");
+        return reply(429, "1分間に10回の試行上限に達しました。1分ほど空けてお試しください。成功回数には加算していません");
       if (admission !== "accepted")
         return reply(
           409,
