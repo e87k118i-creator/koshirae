@@ -270,15 +270,15 @@ test("stateless text and file request uses documented generateContent schema", (
 });
 
 
-test('alternative model is strictly isolated to preview; production keeps its model', async()=>{
+test('released model is available in both isolated environments', async()=>{
  for(const environment of ['preview','production']) {
   const {handler,calls}=setup();
   assert.equal((await handler(req({...input,environment}))).status,200);
-  assert.ok(calls[2].url.includes(environment==='preview'?'gemini-3.5-flash-lite:':'gemini-3.1-flash-lite:'));
+  assert.ok(calls[2].url.includes('gemini-3.5-flash-lite:'));
  }
 });
 
-test('preview note fetches article before generateContent; production retains existing path', async()=>{
+test('both environments retrieve note text before generateContent', async()=>{
  for(const environment of ['preview','production']) {
  const calls=[];
  const handler=createAIHandler({env:k=>({SUPABASE_URL:'https://db.invalid',SUPABASE_SERVICE_ROLE_KEY:'secret',KOSHIRAE_GEMINI_API_KEY:'secret',KOSHIRAE_AI_ENABLED:'true'})[k],fetcher:async(url,options)=>{
@@ -290,10 +290,10 @@ test('preview note fetches article before generateContent; production retains ex
  }});
  const response=await handler(req({...input,text:'',environment,url:'https://note.com/cook/n/n123abc'}));
  assert.equal(response.status,200);
- assert.equal(calls.some(c=>c.url.startsWith('https://note.com/')),environment==='preview');
+ assert.equal(calls.some(c=>c.url.startsWith('https://note.com/')),true);
  const last=calls.at(-1);
- assert.equal(last.url.includes('generateContent'),environment==='preview');
- if(environment==='preview') {assert.match(last.options.body,/ご飯100g/);assert.equal((await response.json()).sourceMethod,'note-public-html');}
+ assert.equal(last.url.includes('generateContent'),true);
+ if(true) {assert.match(last.options.body,/ご飯100g/);assert.equal((await response.json()).sourceMethod,'note-public-html');}
  }
 });
 test('unavailable note with no excerpt stops before Gemini, not a recipe invented from URL',async()=>{

@@ -129,12 +129,12 @@ export function createAIHandler({
           409,
           "この解析要求は受付済みです。自動で再送しません。結果を受信できなかった場合は資料からもう一度解析してください",
         );
-      // Evaluate the alternative only in the isolated preview workspace.
-      const model = input.environment === 'preview' ? 'gemini-3.5-flash-lite' : AI_MODEL;
+      // Production release authorized; both environments use the verified model.
+      const model = AI_MODEL;
       let providerInput = input;
       let sourceMethod = "provider";
-      // Keep production and other providers unchanged during note verification.
-      if (input.environment === "preview" && input.url && noteArticleUrl(input.url)) {
+      // Public note retrieval is available in both isolated workspaces.
+      if (input.url && noteArticleUrl(input.url)) {
         try {
           const article = await fetchNoteText(input.url, fetcher);
           providerInput = {

@@ -66,3 +66,7 @@ navigation). Real authenticated preview URL-only run reached Gemini but returned
 503 after its one bounded retry. End-to-end extraction therefore remains pending;
 previous assisted-text success is not counted as URL-only success. The existing
 saved recipe was not duplicated by this verification attempt.
+
+### 本番公開への更新（2026-12-08）
+
+ユーザーの明示指示により、AI取り込み・Gemini 3.5 Flash Lite・note公開本文取得を本番にも有効化する。上記の検証版限定記述は検証時点の履歴。503の残存は明示し、無料枠と環境別データ分離を維持する。

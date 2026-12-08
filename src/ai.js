@@ -1,4 +1,4 @@
-export const AI_MODEL = "gemini-3.1-flash-lite";
+export const AI_MODEL = "gemini-3.5-flash-lite";
 export const AI_MAX_BYTES = 6 * 1024 * 1024;
 const str = (value, max = 4000) =>
   typeof value === "string" ? value.trim().slice(0, max) : "";

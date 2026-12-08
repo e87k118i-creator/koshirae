@@ -8,6 +8,7 @@ const browser = await chromium.launch({
 });
 const context = await browser.newContext({ serviceWorkers: "block" });
 const owner = "11111111-1111-4111-8111-111111111111";
+const environment = process.env.AI_TEST_ENV || "preview";
 let requests = 0;
 await context.route(
   "https://qajwwulbrvdtbukxpvvy.supabase.co/**",
@@ -35,7 +36,7 @@ await context.route(
     if (path === "/functions/v1/koshirae-extract") {
       requests++;
       const input = req.postDataJSON();
-      assert.equal(input.environment, "preview");
+      assert.equal(input.environment, environment);
       assert.equal(input.consent, true);
       return reply({
         model: "fixture",
@@ -69,11 +70,11 @@ await context.route(
   },
 );
 const page = await context.newPage();
-await page.goto("http://127.0.0.1:4173/preview/");
+await page.goto("http://127.0.0.1:4173/" + (environment === "preview" ? "preview/" : ""));
 await page.evaluate(
-  (owner) =>
+  ({owner, environment}) =>
     sessionStorage.setItem(
-      "koshirae-preview-v1-auth",
+      `koshirae-${environment}-v1-auth`,
       JSON.stringify({
         user: { id: owner },
         access_token: "fixture",
@@ -81,7 +82,7 @@ await page.evaluate(
         expiresAt: Date.now() + 3600000,
       }),
     ),
-  owner,
+  {owner, environment},
 );
 await page.reload();
 await page.getByRole("link", { name: "管理", exact: true }).click();
