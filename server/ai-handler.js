@@ -35,6 +35,8 @@ export function createAIHandler({
     const base = env("SUPABASE_URL"),
       service = env("SUPABASE_SERVICE_ROLE_KEY");
     if (!base || !service) return reply(503, "AIサーバーの準備中です");
+    let reservationInput = null;
+    let succeeded = false;
     try {
       const verified = await fetcher(base + "/auth/v1/user", {
         headers: { apikey: service, Authorization: auth },
@@ -97,7 +99,7 @@ export function createAIHandler({
         .map((v) => v.toString(16).padStart(2, "0"))
         .join("");
       const reservation = await fetcher(
-        base + "/rest/v1/rpc/reserve_ai_request",
+        base + "/rest/v1/rpc/reserve_ai_request_v2",
         {
           method: "POST",
           headers: {
@@ -122,13 +124,20 @@ export function createAIHandler({
       if (admission === "limited")
         return reply(
           429,
-          "本日のアプリ利用上限です。翌日UTC 0時（日本時間9時）以降にお試しください",
+          `${input.environment === "production" ? "本番" : "検証版"}の本日のAI解析成功20回の上限です。日本時間9時にリセットされます。失敗は含みません`,
         );
+      if (admission === "attempt_limited")
+        return reply(429, "無料枠保護のため、この環境の本日の試行上限に達しました。成功20回の上限とは別です。日本時間9時にリセットされます");
+      if (admission === "busy")
+        return reply(429, "この環境で解析中の資料があります。完了後にお試しください。中断された場合は最大3分で解除されます");
+      if (admission === "rate_limited")
+        return reply(429, "短時間の連続実行を制限しています。1分ほど空けてお試しください。成功回数には加算していません");
       if (admission !== "accepted")
         return reply(
           409,
           "この解析要求は受付済みです。自動で再送しません。結果を受信できなかった場合は資料からもう一度解析してください",
         );
+      reservationInput = {p_request_id: input.requestId, p_owner_id: user.id, p_environment: input.environment};
       // Production release authorized; both environments use the verified model.
       const model = AI_MODEL;
       let providerInput = input;
@@ -222,6 +231,7 @@ export function createAIHandler({
       } catch (e) {
         return reply(422, e.message);
       }
+      succeeded = true;
       return reply(200, "原資料と照合してから保存してください", {
         draft,
         model,
@@ -233,6 +243,22 @@ export function createAIHandler({
         502,
         "通信が完了しませんでした。自動再送はしていません。資料は端末に残っています",
       );
+    } finally {
+      if (reservationInput) {
+        try {
+          const settled = await fetcher(base + "/rest/v1/rpc/finish_ai_request", {
+            method: "POST",
+            headers: {apikey: service, Authorization: "Bearer " + service,
+              "Content-Type": "application/json", "Content-Profile": "koshirae", "Accept-Profile": "koshirae"},
+            body: JSON.stringify({...reservationInput, p_succeeded: succeeded}),
+            signal: AbortSignal.timeout(5000),
+          });
+          if (!settled.ok || (await settled.json()) !== true) throw Error("settlement");
+        } catch {
+          // Do not turn a valid draft into a failure. An uncommitted lease expires.
+          console.warn(JSON.stringify({event: "koshirae_ai_accounting_unconfirmed"}));
+        }
+      }
     }
   };
 }

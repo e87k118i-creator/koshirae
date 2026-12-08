@@ -8,7 +8,13 @@ import {
   extractionFromResponse,
   publicSourceUrl,
 } from "../src/ai.js";
-import { createAIHandler } from "../server/ai-handler.js";
+import { createAIHandler as rawAIHandler } from "../server/ai-handler.js";
+// Existing provider tests exclude accounting calls; quota lifecycle has dedicated tests.
+function createAIHandler(options) {
+  const original = options.fetcher;
+  return rawAIHandler({...options, fetcher: (url, init) =>
+    url.endsWith("/finish_ai_request") ? Promise.resolve(Response.json(true)) : original(url, init)});
+}
 const input = {
   requestId: "11111111-1111-4111-8111-111111111111",
   environment: "preview",
