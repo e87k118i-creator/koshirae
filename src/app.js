@@ -922,7 +922,7 @@ function settingsEditor() {
         [20, "大"],
       ],
       settings.fontSize || 16,
-    )}${select("文字の種類", "font", ["ゴシック", "明朝"], settings.font || "ゴシック")}${field("パネル不透明度 0–100%", "opacity", settings.opacity ?? 100, "range", 'min="0" max="100"')}${field("影 0–100%", "shadow", settings.shadow ?? 10, "range", 'min="0" max="100"')}${field("背景拡大 100–250%", "backgroundScale", settings.backgroundScale || 100, "range", 'min="100" max="250"')}${field("背景の横位置 0–100%", "backgroundX", settings.backgroundX ?? 50, "range", 'min="0" max="100"')}${field("背景の縦位置 0–100%", "backgroundY", settings.backgroundY ?? 50, "range", 'min="0" max="100"')}${photoInput("背景画像（1枚）")}${check("背景画像を外す", "removeBackground")}</div>`,
+    )}${select("文字の種類", "font", ["ゴシック", "明朝"], settings.font || "ゴシック")}${field("パネル不透明度 0–100%", "opacity", settings.opacity ?? 100, "range", 'min="0" max="100"')}<label class="field">タブバー背景の不透明度 <output id="navigation-opacity-value">${esc(settings.navigationOpacity ?? 100)}%</output><input name="navigationOpacity" type="range" min="0" max="100" value="${esc(settings.navigationOpacity ?? 100)}"></label><p class="subtle">0%で透明、100%で不透明。iPadなどの横幅が広い画面では左側のナビゲーションに適用されます。文字・アイコンの濃さは変わりません。</p>${field("影 0–100%", "shadow", settings.shadow ?? 10, "range", 'min="0" max="100"')}${field("背景拡大 100–250%", "backgroundScale", settings.backgroundScale || 100, "range", 'min="100" max="250"')}${field("背景の横位置 0–100%", "backgroundX", settings.backgroundX ?? 50, "range", 'min="0" max="100"')}${field("背景の縦位置 0–100%", "backgroundY", settings.backgroundY ?? 50, "range", 'min="0" max="100"')}${photoInput("背景画像（1枚）")}${check("背景画像を外す", "removeBackground")}</div>`,
     async (f) => {
       const files = f.getAll("photos").filter((x) => x.size);
       if (files.length > 1) throw Error("背景は1枚を選んでください");
@@ -933,6 +933,7 @@ function settingsEditor() {
         fontSize: Number(f.get("fontSize")),
         font: f.get("font"),
         opacity: Number(f.get("opacity")),
+        navigationOpacity: Number(f.get("navigationOpacity")),
         shadow: Number(f.get("shadow")),
         backgroundScale: Number(f.get("backgroundScale")),
         backgroundX: Number(f.get("backgroundX")),
@@ -948,6 +949,12 @@ function settingsEditor() {
     },
   );
 }
+document.addEventListener("input", (event) => {
+  if (event.target.name === "navigationOpacity") {
+    const output = $("#navigation-opacity-value");
+    if (output) output.textContent = event.target.value + "%";
+  }
+});
 function saveSettings() {
   localStorage.setItem(S.namespace + "-settings", JSON.stringify(settings));
 }
@@ -956,6 +963,10 @@ async function applySettings() {
   const style = document.documentElement.style;
   style.setProperty("--font-size", (settings.fontSize || 16) + "px");
   style.setProperty("--opacity", (settings.opacity ?? 100) / 100);
+  style.setProperty(
+    "--navigation-opacity",
+    Math.min(100, Math.max(0, settings.navigationOpacity ?? 100)) / 100,
+  );
   style.setProperty("--shadow", (settings.shadow ?? 10) / 250);
   style.setProperty(
     "--font-body",
