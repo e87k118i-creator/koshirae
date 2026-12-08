@@ -128,11 +128,13 @@ export function createAIHandler({
           409,
           "この解析要求は受付済みです。自動で再送しません。結果を受信できなかった場合は資料からもう一度解析してください",
         );
+      // Evaluate the alternative only in the isolated preview workspace.
+      const model = input.environment === 'preview' ? 'gemini-3.5-flash-lite' : AI_MODEL;
       const useContent = !input.url;
       const callProvider = () =>
         fetcher(
           useContent
-            ? `https://generativelanguage.googleapis.com/v1beta/models/${AI_MODEL}:generateContent`
+            ? `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`
             : "https://generativelanguage.googleapis.com/v1beta/interactions",
           {
             method: "POST",
@@ -142,7 +144,7 @@ export function createAIHandler({
               ...(useContent ? {} : { "Api-Revision": "2026-05-20" }),
             },
             body: JSON.stringify(
-              useContent ? geminiContentRequest(input) : geminiRequest(input),
+              useContent ? geminiContentRequest(input) : {...geminiRequest(input), model},
             ),
             signal: AbortSignal.timeout(40000),
           },
@@ -200,7 +202,7 @@ export function createAIHandler({
       }
       return reply(200, "原資料と照合してから保存してください", {
         draft,
-        model: AI_MODEL,
+        model,
         usage: response.usage || null,
       });
     } catch {

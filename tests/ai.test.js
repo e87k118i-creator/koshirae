@@ -268,3 +268,12 @@ test("stateless text and file request uses documented generateContent schema", (
     }),
   );
 });
+
+
+test('alternative model is strictly isolated to preview; production keeps its model', async()=>{
+ for(const environment of ['preview','production']) {
+  const {handler,calls}=setup();
+  assert.equal((await handler(req({...input,environment}))).status,200);
+  assert.ok(calls[2].url.includes(environment==='preview'?'gemini-3.5-flash-lite:':'gemini-3.1-flash-lite:'));
+ }
+});

@@ -33,3 +33,14 @@
 - [Interactions API](https://aistudio.google.com/docs/interactions-overview)
 - [公開URLの取得](https://aistudio.google.com/docs/url-context)
 - [動画入力](https://aistudio.google.com/docs/video-understanding)
+
+
+## 2026-12-08 実API再検証
+
+専用プロジェクトの管理画面で無料枠を確認。Gemini 3.1 Flash Liteの表示値はRPM 2/15、TPM 434/250K、RPD 11/500（過去28日のピーク値、最大15分の表示遅延あり）。上限到達の証拠なし。同モデルの本文解析では503を再現。
+
+ユーザーの明示承認により、`preview` のみ `gemini-3.5-flash-lite` に切替。本番は従来の `gemini-3.1-flash-lite` を保持。同プロジェクトの3.5にもRPM15・TPM250K・RPD500の無料枠が表示されることを確認。既存キーを再利用し課金設定は変更しない。
+
+Chromeのログイン済み検証版で、実Geminiによる本文解析→原文照合→レシピ登録→同期済み表示→再読み込み→詳細表示まで成功。合成資料「塩ご飯。1人分。炊いたご飯100g、塩少々。ご飯に塩を加えて混ぜる。」を使用。ご飯100g、人数1、塩の不明分量、調理時間の空欄を保持。「【AI検証】塩ご飯」を検証環境だけに登録した。
+
+これにより無料枠での本文解析・登録は実証済み。3.1が503を返した根本理由は未確定。画像・PDF・Web・YouTubeの実解析とiPhone/iPad上のAI操作は未検証。本番AIのモデル変更・公開は未実施。
