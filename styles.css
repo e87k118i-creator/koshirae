@@ -171,15 +171,12 @@ strong {
   margin-top: 2px;
 }
 .brand-mark {
-  display: grid;
-  place-items: center;
-  width: 42px;
+  display: block;
+  flex: 0 0 48px;
+  width: 48px;
   height: 48px;
-  background: var(--accent);
-  color: white;
-  border-radius: 6px 12px 12px 6px;
-  font-size: 26px;
-  box-shadow: inset 4px 0 #ffffff26;
+  object-fit: contain;
+  border-radius: 10px;
 }
 nav {
   display: grid;
