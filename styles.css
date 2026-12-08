@@ -15,13 +15,10 @@
   --navigation-opacity: 1;
   --shadow: 0.04;
   --panel-gloss: linear-gradient(
-    155deg,
-    rgba(255, 255, 255, calc(var(--opacity) * 0.98)) 0%,
-    rgba(255, 255, 255, calc(var(--opacity) * 0.8)) 30%,
-    rgba(255, 255, 255, calc(var(--opacity) * 0.35)) 44%,
-    rgba(121, 139, 92, calc(var(--opacity) * 0.12)) 45%,
-    rgba(121, 139, 92, calc(var(--opacity) * 0.06)) 78%,
-    rgba(95, 111, 70, calc(var(--opacity) * 0.2)) 100%
+    180deg,
+    rgba(255, 255, 255, calc(var(--opacity) * 0.8)) 0%,
+    rgba(255, 255, 255, calc(var(--opacity) * 0.2)) 40%,
+    rgba(95, 111, 70, calc(var(--opacity) * 0.08)) 100%
   );
   --panel-depth:
     0 18px 32px rgba(35, 42, 20, calc(var(--shadow) * 3)),
