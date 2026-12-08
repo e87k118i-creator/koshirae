@@ -44,3 +44,25 @@
 Chromeのログイン済み検証版で、実Geminiによる本文解析→原文照合→レシピ登録→同期済み表示→再読み込み→詳細表示まで成功。合成資料「塩ご飯。1人分。炊いたご飯100g、塩少々。ご飯に塩を加えて混ぜる。」を使用。ご飯100g、人数1、塩の不明分量、調理時間の空欄を保持。「【AI検証】塩ご飯」を検証環境だけに登録した。
 
 これにより無料枠での本文解析・登録は実証済み。3.1が503を返した根本理由は未確定。画像・PDF・Web・YouTubeの実解析とiPhone/iPad上のAI操作は未検証。本番AIのモデル変更・公開は未実施。
+
+## Preview public note retrieval (2026-12-08)
+
+Preview note article requests now fetch public HTML on the server before calling
+Gemini generateContent. Only exact `https://note.com/<author>/n/n<hex>` URLs are
+supported by this retriever. Credentials are omitted, redirects fail closed,
+HTML is limited to 2 MiB / 10 seconds, and only the balanced `note-body` region
+is converted to text. Scripts, styles and navigation are excluded. Article text
+is limited to 26,000 characters; combined prompt text to 30,000.
+
+Other sites and production retain their previous provider retrieval path.
+Unavailable note content returns an actionable 422 before Gemini; a supplied
+excerpt or image can still be used. No login or paywall bypass is attempted.
+No new service, key, paid plan, database policy or authentication change.
+Provider failures log only status/category/retrieval method, never article text.
+
+Validation: 30 Node tests and static build passed. Public article HTML extraction
+was checked against the user-specified note page (3,339 body characters, no
+navigation). Real authenticated preview URL-only run reached Gemini but returned
+503 after its one bounded retry. End-to-end extraction therefore remains pending;
+previous assisted-text success is not counted as URL-only success. The existing
+saved recipe was not duplicated by this verification attempt.

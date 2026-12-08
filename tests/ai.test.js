@@ -277,3 +277,33 @@ test('alternative model is strictly isolated to preview; production keeps its mo
   assert.ok(calls[2].url.includes(environment==='preview'?'gemini-3.5-flash-lite:':'gemini-3.1-flash-lite:'));
  }
 });
+
+test('preview note fetches article before generateContent; production retains existing path', async()=>{
+ for(const environment of ['preview','production']) {
+ const calls=[];
+ const handler=createAIHandler({env:k=>({SUPABASE_URL:'https://db.invalid',SUPABASE_SERVICE_ROLE_KEY:'secret',KOSHIRAE_GEMINI_API_KEY:'secret',KOSHIRAE_AI_ENABLED:'true'})[k],fetcher:async(url,options)=>{
+ calls.push({url,options});
+ if(url.endsWith('/user'))return Response.json({id:'owner'});
+ if(url.includes('/rpc/'))return Response.json('accepted');
+ if(url.startsWith('https://note.com/'))return new Response('<div id="note-body">'+'ご飯100gを塩と混ぜる。'.repeat(10)+'</div>',{headers:{'content-type':'text/html'}});
+ return Response.json({status:'completed',output_text:JSON.stringify(draft)});
+ }});
+ const response=await handler(req({...input,text:'',environment,url:'https://note.com/cook/n/n123abc'}));
+ assert.equal(response.status,200);
+ assert.equal(calls.some(c=>c.url.startsWith('https://note.com/')),environment==='preview');
+ const last=calls.at(-1);
+ assert.equal(last.url.includes('generateContent'),environment==='preview');
+ if(environment==='preview') {assert.match(last.options.body,/ご飯100g/);assert.equal((await response.json()).sourceMethod,'note-public-html');}
+ }
+});
+test('unavailable note with no excerpt stops before Gemini, not a recipe invented from URL',async()=>{
+ let google=0;
+ const handler=createAIHandler({env:k=>({SUPABASE_URL:'https://db.invalid',SUPABASE_SERVICE_ROLE_KEY:'secret',KOSHIRAE_GEMINI_API_KEY:'secret',KOSHIRAE_AI_ENABLED:'true'})[k],fetcher:async(url)=>{
+ if(url.endsWith('/user'))return Response.json({id:'owner'});
+ if(url.includes('/rpc/'))return Response.json('accepted');
+ if(url.startsWith('https://note.com/'))throw Error('blocked');
+ google++;return Response.json({});
+ }});
+ assert.equal((await handler(req({...input,text:'',url:'https://note.com/cook/n/n123abc'}))).status,422);
+ assert.equal(google,0);
+});
