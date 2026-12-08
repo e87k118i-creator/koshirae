@@ -1,4 +1,3 @@
-
 create schema koshirae;
 revoke all on schema koshirae from public, anon;
 grant usage on schema koshirae to authenticated;
@@ -56,4 +55,3 @@ create policy koshirae_media_delete on storage.objects for delete to authenticat
 alter role authenticator set pgrst.db_schemas = 'public, graphql_public, koshirae';
 notify pgrst, 'reload config';
 notify pgrst, 'reload schema';
-
