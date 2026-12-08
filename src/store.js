@@ -172,3 +172,21 @@ export async function acceptSync(expected, data, metadata) {
     tx.onerror = () => reject(tx.error);
   });
 }
+
+// UI saves also compare inside the transaction, so sync cannot race the check.
+export async function saveIfUnchanged(expected, data) {
+  const clean = validateBackup(data);
+  const database = await db();
+  return new Promise((resolve, reject) => {
+    const tx = database.transaction('state','readwrite');
+    const store = tx.objectStore('state');
+    const request = store.get('data');
+    request.onsuccess = () => {
+      if (JSON.stringify(request.result || emptyData()) !== expected) {tx.abort();return;}
+      store.put(clean,'data');
+    };
+    tx.oncomplete = () => resolve(clean);
+    tx.onabort = () => reject(Error('保存中に別の画面が更新されました。入力は保持しています。もう一度保存してください'));
+    tx.onerror = () => reject(tx.error);
+  });
+}

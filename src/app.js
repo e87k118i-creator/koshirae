@@ -153,14 +153,15 @@ function dialog(title, body, submit, saveLabel = "保存する") {
     });
   hydrateMedia($("#dialog"));
 }
-async function commit(next, message = "保存しました") {
+async function commit(next, message = "保存しました", aiBase = null) {
   await navigator.locks.request(S.namespace, async () => {
     const current = await S.load();
-    if (JSON.stringify(current) !== localRevision)
+    if (aiBase) next = D.mergeAIRegistration(aiBase, next, current);
+    else if (JSON.stringify(current) !== localRevision)
       throw Error(
         "別の画面で更新されました。再読み込みしてから保存してください（入力内容は残っています）",
       );
-    await S.save(next);
+    next = await S.saveIfUnchanged(JSON.stringify(current), next);
     data = next;
     localRevision = JSON.stringify(next);
   });
@@ -987,6 +988,8 @@ async function runAI(source, files, form) {
   );
 }
 function aiReview(source, files, draft, model, owner) {
+  const reviewBase = structuredClone(data);
+  let savedMediaIds;
   const row = (item, i) =>
     `<fieldset class="wide"><legend>材料 ${i + 1}</legend><p class="subtle">原表記：${esc(item.original)} / 根拠：${esc(item.evidence || "記載なし・要確認")}</p><div class="fields">${field("食材名", "aiName" + i, item.name, "text", 'required maxlength="100"')}${select("登録先", "aiMatch" + i, [["", "新しい食材として登録"], ...live("ingredients").map((v) => [v.id, v.name])], live("ingredients").find((v) => v.name === item.name)?.id || "")}${field("分量（不明・適量は空欄）", "aiAmount" + i, item.amount, "number", 'min="0" step="any"')}${field("単位", "aiUnit" + i, item.unit)}</div></fieldset>`;
   dialog(
@@ -998,7 +1001,7 @@ function aiReview(source, files, draft, model, owner) {
       if (!f.has("reviewed")) throw Error("原資料との照合確認が必要です");
       if (source.id && find("sources", source.id)?.deletedAt)
         throw Error("元資料が削除されました");
-      const next = structuredClone(data),
+      const next = structuredClone(reviewBase),
         now = new Date().toISOString();
       const title = f.get("title").trim(),
         yieldUnit = f.get("yieldUnit").trim();
@@ -1066,7 +1069,7 @@ function aiReview(source, files, draft, model, owner) {
       };
       const mediaIds = source.id
         ? source.mediaIds
-        : await S.addFiles(files, true);
+        : (savedMediaIds ??= await S.addFiles(files, true));
       const savedSource = {
         ...source,
         id: sourceId,
@@ -1083,7 +1086,7 @@ function aiReview(source, files, draft, model, owner) {
       if (index < 0) next.sources.push(savedSource);
       else next.sources[index] = savedSource;
       next.recipes.push(recipe);
-      await commit(next, "確認済みのレシピと元資料を登録しました");
+      await commit(next, "確認済みのレシピと元資料を登録しました", reviewBase);
     },
     "確認してレシピを登録",
   );
