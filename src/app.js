@@ -22,6 +22,21 @@ const qty = (n) => (n == null ? "未確認" : Number(n.toFixed(2)));
 const live = (key) => data[key].filter((x) => !x.deletedAt);
 const find = (key, id) => data[key].find((x) => x.id === id);
 const name = (key, id) => find(key, id)?.name || "未指定";
+const ingredientCategories = () =>
+  data.taxonomy.ingredientCategories ?? [
+    "野菜",
+    "果物",
+    "肉",
+    "魚介",
+    "卵・乳製品",
+    "豆・豆製品",
+    "米・穀類・麺",
+    "乾物・海藻",
+    "調味料",
+    "加工食品",
+    "その他",
+    ...new Set(data.ingredients.map((item) => item.category).filter(Boolean)),
+  ];
 const opt = (values, selected) =>
   values
     .map((v) => {
@@ -502,7 +517,7 @@ function ingredientEditor(record = {}) {
     c = record.conversions?.[0] || {};
   dialog(
     record.id ? "食材を編集" : "食材を追加",
-    `<div class="fields">${field("食材名", "name", record.name, "text", 'required maxlength="100"')}${field("分類", "category", record.category)}${select("比較単位", "unit", data.taxonomy.units, record.unit || "g")}${check("常備食材・調味料", "staple", record.staple)}${photoEditor(record)}<h3 class="wide">単位の換算（この食材だけ）</h3>${field("換算前の単位", "from", c.from)}${field("換算後の単位", "to", c.to)}${field("換算前1単位あたりの量", "factor", c.factor, "number", 'min="0.0001" step="any"')}${field("根拠・出典（必須）", "conversionSource", c.source)}<div class="wide" id="extra-conversions">${(record.conversions || []).slice(1).map(conversionRow).join("")}</div><div class="wide">${button("＋ 換算根拠を追加", "conversion-add", "", "secondary")}</div><h3 class="wide">100gあたりの栄養（不明は空欄）</h3>${field("エネルギー kcal", "energy", n.energy, "number", 'min="0" step="any"')}${field("たんぱく質 g", "protein", n.protein, "number", 'min="0" step="any"')}${field("脂質 g", "fat", n.fat, "number", 'min="0" step="any"')}${field("炭水化物 g", "carbs", n.carbs, "number", 'min="0" step="any"')}${field("食塩相当量 g", "salt", n.salt, "number", 'min="0" step="any"')}${field("食品成分表・商品表示の出典", "nutritionSource", n.source)}</div>${record.id ? button("この食材を削除", "delete-ingredients", record.id, "danger") : ""}`,
+    `<div class="fields">${field("食材名", "name", record.name, "text", 'required maxlength="100"')}${select("分類", "category", [["", "未分類"], ...new Set([...ingredientCategories(), record.category].filter(Boolean))], record.category)}<p class="subtle">分類の候補は「管理 → 分類を整える」で編集できます。</p>${select("比較単位", "unit", data.taxonomy.units, record.unit || "g")}${check("常備食材・調味料", "staple", record.staple)}${photoEditor(record)}<h3 class="wide">単位の換算（この食材だけ）</h3>${field("換算前の単位", "from", c.from)}${field("換算後の単位", "to", c.to)}${field("換算前1単位あたりの量", "factor", c.factor, "number", 'min="0.0001" step="any"')}${field("根拠・出典（必須）", "conversionSource", c.source)}<div class="wide" id="extra-conversions">${(record.conversions || []).slice(1).map(conversionRow).join("")}</div><div class="wide">${button("＋ 換算根拠を追加", "conversion-add", "", "secondary")}</div><h3 class="wide">100gあたりの栄養（不明は空欄）</h3>${field("エネルギー kcal", "energy", n.energy, "number", 'min="0" step="any"')}${field("たんぱく質 g", "protein", n.protein, "number", 'min="0" step="any"')}${field("脂質 g", "fat", n.fat, "number", 'min="0" step="any"')}${field("炭水化物 g", "carbs", n.carbs, "number", 'min="0" step="any"')}${field("食塩相当量 g", "salt", n.salt, "number", 'min="0" step="any"')}${field("食品成分表・商品表示の出典", "nutritionSource", n.source)}</div>${record.id ? button("この食材を削除", "delete-ingredients", record.id, "danger") : ""}`,
     async (f) => {
       const conversions = f.get("factor")
         ? [
@@ -992,10 +1007,10 @@ function homeSettings() {
 function taxonomyEditor() {
   dialog(
     "分類・タグ・単位",
-    `<div class="fields">${area("分類（1行に1つ）", "categories", data.taxonomy.categories.join("\n"))}${area("タグ（1行に1つ）", "tags", data.taxonomy.tags.join("\n"))}${area("単位（1行に1つ）", "units", data.taxonomy.units.join("\n"))}</div><p class="subtle">単位名を追加しても換算は自動では設定されません。</p>`,
+    `<div class="fields">${area("レシピの分類（1行に1つ）", "categories", data.taxonomy.categories.join("\n"))}${area("食材の分類（1行に1つ）", "ingredientCategories", [...new Set(ingredientCategories())].join("\n"))}${area("タグ（1行に1つ）", "tags", data.taxonomy.tags.join("\n"))}${area("単位（1行に1つ）", "units", data.taxonomy.units.join("\n"))}</div><p class="subtle">単位名を追加しても換算は自動では設定されません。</p>`,
     async (f) => {
       const next = structuredClone(data);
-      for (const k of ["categories", "tags", "units"])
+      for (const k of ["categories", "ingredientCategories", "tags", "units"])
         next.taxonomy[k] = [
           ...new Set(
             f
