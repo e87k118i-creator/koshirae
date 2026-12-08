@@ -1,0 +1,148 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  validateAIInput,
+  validateExtraction,
+  geminiRequest,
+  extractionFromResponse,
+  publicSourceUrl,
+} from "../src/ai.js";
+import { createAIHandler } from "../server/ai-handler.js";
+const input = {
+  requestId: "11111111-1111-4111-8111-111111111111",
+  environment: "preview",
+  consent: true,
+  text: "ご飯100g。塩少々。混ぜる。",
+  files: [],
+};
+const draft = {
+  title: "塩ご飯",
+  yieldAmount: 1,
+  yieldUnit: "人分",
+  minutes: null,
+  ingredients: [
+    {
+      name: "ご飯",
+      amount: 100,
+      unit: "g",
+      original: "100g",
+      evidence: "ご飯100g",
+    },
+    {
+      name: "塩",
+      amount: null,
+      unit: "",
+      original: "少々",
+      evidence: "塩少々",
+    },
+  ],
+  steps: [{ text: "混ぜる", evidence: "混ぜる" }],
+  warnings: [],
+};
+test("unknown quantities remain unknown, unsafe URLs and oversized inputs rejected", () => {
+  assert.equal(validateExtraction(draft).ingredients[1].amount, null);
+  for (const url of [
+    "http://example.com",
+    "https://127.0.0.1",
+    "https://localhost",
+    "https://user:pass@example.com",
+    "https://[::1]",
+  ])
+    assert.throws(() => publicSourceUrl(url));
+  assert.throws(() => validateAIInput({ ...input, consent: false }));
+  assert.throws(() => validateAIInput({ ...input, text: "a".repeat(30001) }));
+  assert.throws(() => validateAIInput({ ...input, files: Array(5).fill({}) }));
+  assert.throws(() => validateExtraction({ ingredients: [], steps: [] }));
+  assert.equal(geminiRequest(validateAIInput(input)).store, false);
+  assert.equal(
+    geminiRequest(
+      validateAIInput({ ...input, url: "https://youtu.be/abcdefghijk" }),
+    ).input[1].type,
+    "video",
+  );
+  assert.equal(
+    extractionFromResponse({
+      status: "completed",
+      steps: [
+        {
+          type: "model_output",
+          content: [{ type: "text", text: JSON.stringify(draft) }],
+        },
+      ],
+    }).title,
+    "塩ご飯",
+  );
+});
+function setup({
+  enabled = true,
+  auth = true,
+  admission = "accepted",
+  provider = 200,
+} = {}) {
+  const calls = [];
+  const env = (k) =>
+    ({
+      SUPABASE_URL: "https://db.invalid",
+      SUPABASE_SERVICE_ROLE_KEY: "server-secret",
+      KOSHIRAE_GEMINI_API_KEY: "gemini-secret",
+      KOSHIRAE_AI_ENABLED: String(enabled),
+    })[k];
+  const fetcher = async (url, options) => {
+    calls.push({ url, options });
+    if (url.endsWith("/user"))
+      return Response.json(auth ? { id: "owner" } : {}, {
+        status: auth ? 200 : 401,
+      });
+    if (url.includes("/rpc/")) return Response.json(admission);
+    return Response.json(
+      { status: "completed", output_text: JSON.stringify(draft) },
+      { status: provider },
+    );
+  };
+  return { calls, handler: createAIHandler({ env, fetcher }) };
+}
+const req = (body = input, headers = {}) =>
+  new Request("https://db.invalid/functions/v1/koshirae-extract", {
+    method: "POST",
+    headers: {
+      Authorization: "Bearer user-token",
+      "Content-Type": "application/json",
+      ...headers,
+    },
+    body: JSON.stringify(body),
+  });
+test("authenticated request uses server-only key and returns reviewed draft", async () => {
+  const { handler, calls } = setup();
+  const response = await handler(req());
+  assert.equal(response.status, 200);
+  const text = await response.text();
+  assert.ok(!text.includes("secret"));
+  assert.equal(JSON.parse(text).draft.ingredients[1].amount, null);
+  assert.equal(calls.length, 3);
+  assert.equal(calls[2].options.headers["x-goog-api-key"], "gemini-secret");
+  assert.equal(JSON.parse(calls[1].options.body).p_owner_id, "owner");
+});
+test("authorization, disabled, duplicate and quota failures never call Gemini", async () => {
+  for (const [opts, status] of [
+    [{ auth: false }, 401],
+    [{ enabled: false }, 503],
+    [{ admission: "duplicate" }, 409],
+    [{ admission: "limited" }, 429],
+  ]) {
+    const { handler, calls } = setup(opts);
+    assert.equal((await handler(req())).status, status);
+    assert.ok(!calls.some((c) => c.url.includes("googleapis")));
+  }
+  const { handler, calls } = setup();
+  assert.equal(
+    (await handler(req(input, { Origin: "https://evil.invalid" }))).status,
+    403,
+  );
+  assert.equal(calls.length, 0);
+  assert.equal((await handler(req({ ...input, consent: false }))).status, 400);
+});
+test("provider quota failure is surfaced without retry or paid fallback", async () => {
+  const { handler, calls } = setup({ provider: 429 });
+  assert.equal((await handler(req())).status, 429);
+  assert.equal(calls.length, 3);
+});
