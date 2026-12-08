@@ -1,6 +1,7 @@
 import * as D from "./domain.js";
 import * as S from "./store.js";
 import * as Cloud from "./sync.js";
+import * as AI from "./ai.js";
 const $ = (s, root = document) => root.querySelector(s);
 const esc = (s) =>
   String(s ?? "").replace(
@@ -500,7 +501,7 @@ function shopping() {
 function manage() {
   return (
     heading("管理", "料理帖を、あなたらしく整える。") +
-    `<section class="panel"><div class="panel-head"><h2>レシピを取り込む</h2><small>資料から、料理帖へ</small></div><p class="subtle">動画・Webの出典、写真・複数ページ・PDFを保存し、元資料と照合して手入力できます。AI自動抽出は料金・精度の検証前のため未接続です。</p><div class="toolbar">${["動画URL", "Webサイト", "画像・写真", "PDF"].map((t) => button("＋ " + t, "source-new", t, "secondary")).join("")}</div>${live(
+    `<section class="panel"><div class="panel-head"><h2>レシピを取り込む</h2><small>資料から、料理帖へ</small></div><p class="subtle">動画・Webの出典、写真・複数ページ・PDFを保存し、元資料と照合して手入力できます。ログイン後はGemini無料枠でAI抽出し、内容を確認・修正して登録できます。</p><div class="toolbar">${["動画URL", "Webサイト", "画像・写真", "PDF"].map((t) => button("＋ " + t, "source-new", t, "secondary")).join("")}</div>${live(
       "sources",
     )
       .map(
@@ -865,8 +866,29 @@ function priceHistory(index) {
 function sourceEditor(type) {
   dialog(
     "元資料を保存",
-    `<div class="notice warning">AIによる自動抽出は未接続です。原文で不明な情報は補わず、元資料を見ながら登録してください。</div><div class="fields">${field("資料・料理の名前", "title", "", "text", "required")}${field("出典URL", "url", "", "url")}${field("雑誌・書籍名・ページ", "citation")}${area("原文・確認メモ", "text")}<label class="field wide">元画像・PDF（複数可・25MB/点まで）<input name="files" type="file" accept="image/jpeg,image/png,image/webp,application/pdf" multiple></label></div>`,
-    async (f) => {
+    `<div class="notice">AI抽出はログインが必要です。選択した資料だけをGoogleへ送信します。無料枠ではサービス改善に利用される場合があります。解析は4点・合計6MB、本文30,000文字まで。結果は確認してから登録します。</div><div class="fields">${field("資料・料理の名前", "title", "", "text", "required")}${field("出典URL", "url", "", "url")}${field("雑誌・書籍名・ページ", "citation")}${area("原文・確認メモ", "text")}<label class="field wide">元画像・PDF（複数可・25MB/点まで）<input name="files" type="file" accept="image/jpeg,image/png,image/webp,application/pdf" multiple></label>${select(
+      "取り込み方法",
+      "importMode",
+      [
+        ["manual", "資料だけ保存"],
+        ["ai", "AIで読み取って確認"],
+      ],
+    )}${check("選択した資料をGoogleへ送信することに同意する", "aiConsent")}</div>`,
+    async (f, form) => {
+      const files = f.getAll("files").filter((x) => x.size);
+      const source = {
+        title: f.get("title"),
+        type,
+        url: f.get("url"),
+        citation: f.get("citation"),
+        text: f.get("text"),
+        status: "review-required",
+      };
+      if (f.get("importMode") === "ai") {
+        if (!f.has("aiConsent"))
+          throw Error("Googleへの送信に同意してください");
+        return runAI(source, files, form);
+      }
       await upsert("sources", {
         title: f.get("title"),
         type,
@@ -894,8 +916,201 @@ async function sourceView(source) {
   }
   dialog(
     "元資料と照合",
-    `<h3>${esc(source.title)}</h3><p>${esc(source.citation)}</p>${safeLink(source.url, "出典を開く")}<div class="preserve">${esc(source.text)}</div>${previews}<p class="notice">元資料の保存内容は保持し、改良したレシピと区別します。数字・単位・工程を原文と照合してください。</p>${source.originalRecipe ? `<details><summary>登録時の原典を表示</summary><div class="preserve">${esc(JSON.stringify(source.originalRecipe, null, 2))}</div></details>` : ""}${button(source.recipeId ? "別のレシピとして登録" : "内容を確認してレシピを書く", "source-recipe", source.id, "primary")}${button("資料を削除", "delete-sources", source.id, "danger")}`,
+    `<h3>${esc(source.title)}</h3><p>${esc(source.citation)}</p>${safeLink(source.url, "出典を開く")}<div class="preserve">${esc(source.text)}</div>${previews}<p class="notice">元資料の保存内容は保持し、改良したレシピと区別します。数字・単位・工程を原文と照合してください。</p>${source.originalRecipe ? `<details><summary>登録時の原典を表示</summary><div class="preserve">${esc(JSON.stringify(source.originalRecipe, null, 2))}</div></details>` : ""}${button(source.recipeId ? "別のレシピとして登録" : "内容を確認してレシピを書く", "source-recipe", source.id, "primary")}${button("AIで読み取る", "source-ai", source.id, "secondary")}${button("資料を削除", "delete-sources", source.id, "danger")}`,
     null,
+  );
+}
+
+function confirmAI(source) {
+  dialog(
+    "AIへの送信を確認",
+    `<p>${esc(source.title)}</p><p class="notice">この資料の本文・URL・添付画像・PDFだけをGoogleへ送信します。無料枠ではサービス改善に利用される場合があります。最大4点・合計6MB。無料枠の上限では停止し、有料化しません。</p>${check("選択した資料の送信に同意する", "consent")}`,
+    async (f, form) => {
+      if (!f.has("consent")) throw Error("送信への同意が必要です");
+      const files = [];
+      for (const id of source.mediaIds || []) {
+        const m = await media(id);
+        if (!m)
+          throw Error("元資料を読み込めません。同期状態を確認してください");
+        files.push(new File([m.blob], m.name, { type: m.type }));
+      }
+      await runAI(source, files, form);
+    },
+    "AIで読み取る",
+  );
+}
+async function runAI(source, files, form) {
+  if (!Cloud.signedIn()) throw Error("管理からメールでログインしてください");
+  if (
+    files.length > 4 ||
+    files.reduce((n, f) => n + f.size, 0) > AI.AI_MAX_BYTES
+  )
+    throw Error("AI解析は4点・合計6MB以内です。資料だけ保存することもできます");
+  const owner = Cloud.owner();
+  const encoded = await Promise.all(
+    files.map(
+      (file) =>
+        new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () =>
+            resolve({
+              name: file.name,
+              type: file.type,
+              data: reader.result.split(",")[1],
+            });
+          reader.onerror = () => reject(Error("資料を読み込めません"));
+          reader.readAsDataURL(file);
+        }),
+    ),
+  );
+  const input = AI.validateAIInput({
+    requestId: crypto.randomUUID(),
+    environment: S.environmentName,
+    consent: true,
+    title: source.title,
+    text: source.text,
+    url: source.url,
+    files: encoded,
+  });
+  $(".error", form).textContent = "解析中です。最大90秒ほどお待ちください…";
+  const result = await Cloud.extractRecipe(input);
+  if (Cloud.owner() !== owner)
+    throw Error("アカウントが変わったため停止しました");
+  // Closing the form cancels presentation/saving, even if the remote request finishes.
+  if (!form.isConnected || !$("#dialog").open) return;
+  aiReview(
+    source,
+    files,
+    AI.validateExtraction(result.draft),
+    result.model,
+    owner,
+  );
+}
+function aiReview(source, files, draft, model, owner) {
+  const row = (item, i) =>
+    `<fieldset class="wide"><legend>材料 ${i + 1}</legend><p class="subtle">原表記：${esc(item.original)} / 根拠：${esc(item.evidence || "記載なし・要確認")}</p><div class="fields">${field("食材名", "aiName" + i, item.name, "text", 'required maxlength="100"')}${select("登録先", "aiMatch" + i, [["", "新しい食材として登録"], ...live("ingredients").map((v) => [v.id, v.name])], live("ingredients").find((v) => v.name === item.name)?.id || "")}${field("分量（不明・適量は空欄）", "aiAmount" + i, item.amount, "number", 'min="0" step="any"')}${field("単位", "aiUnit" + i, item.unit)}</div></fieldset>`;
+  dialog(
+    "AI抽出結果を確認",
+    `<p class="notice">AIは誤読することがあります。人数・分量・単位・工程を原資料と照合してください。空欄の分量は未確認として保存します。価格・栄養値は生成しません。</p>${safeLink(source.url, "出典を開く")}<details><summary>元の本文・出典</summary><p>${esc(source.citation)}</p><div class="preserve">${esc(source.text)}</div></details><div id="ai-originals"></div>${draft.warnings.map((w) => `<p class="notice warning">${esc(w)}</p>`).join("")}<div class="fields">${field("料理名", "title", draft.title, "text", 'required maxlength="150"')}${select("分類", "category", data.taxonomy.categories)}${field("基準の分量（不明なら確認して入力）", "yieldAmount", draft.yieldAmount, "number", 'required min="0.0001" step="any"')}${field("基準の単位", "yieldUnit", draft.yieldUnit, "text", 'required maxlength="30"')}<p class="subtle">分量の根拠：${esc(draft.yieldEvidence || "記載なし")}</p>${field("調理時間（分）", "minutes", draft.minutes, "number", 'min="0" step="any"')}<p class="subtle">時間の根拠：${esc(draft.minutesEvidence || "記載なし")}</p>${draft.ingredients.map(row).join("")}${area("調理手順（1行1工程）", "steps", draft.steps.map((s) => s.text).join("\n"))}<details class="wide"><summary>工程の根拠</summary>${draft.steps.map((s) => `<p>${esc(s.evidence || "記載なし・要確認")}</p>`).join("")}</details>${area("覚書", "note")}${check("原資料と照合し、内容を確認しました", "reviewed")}</div>`,
+    async (f) => {
+      if (Cloud.owner() !== owner)
+        throw Error("アカウントが変わったため停止しました");
+      if (!f.has("reviewed")) throw Error("原資料との照合確認が必要です");
+      if (source.id && find("sources", source.id)?.deletedAt)
+        throw Error("元資料が削除されました");
+      const next = structuredClone(data),
+        now = new Date().toISOString();
+      const title = f.get("title").trim(),
+        yieldUnit = f.get("yieldUnit").trim();
+      if (!title || !yieldUnit)
+        throw Error("料理名と基準の単位を入力してください");
+      const steps = f
+        .get("steps")
+        .split("\n")
+        .map((s) => s.trim())
+        .filter(Boolean);
+      if (!steps.length) throw Error("手順を入力してください");
+      const lines = draft.ingredients.map((item, i) => {
+        const name = f.get("aiName" + i).trim();
+        if (!name) throw Error("食材名を入力してください");
+        let ingredientId = f.get("aiMatch" + i);
+        if (
+          ingredientId &&
+          !next.ingredients.some((v) => v.id === ingredientId && !v.deletedAt)
+        )
+          throw Error("選択した食材が見つかりません");
+        if (!ingredientId) {
+          const existing = next.ingredients.find(
+            (v) => v.name === name && !v.deletedAt,
+          );
+          ingredientId = existing?.id || D.id();
+          if (!existing)
+            next.ingredients.push({
+              id: ingredientId,
+              name,
+              category: "その他",
+              unit: f.get("aiUnit" + i).trim(),
+              conversions: [],
+              photoIds: [],
+              updatedAt: now,
+            });
+        }
+        return {
+          ingredientId,
+          amount: D.number(f.get("aiAmount" + i), { optional: true }),
+          unit: f.get("aiUnit" + i).trim(),
+          excludeCost: false,
+          independentRice: false,
+          original: item.original,
+          evidence: item.evidence,
+        };
+      });
+      const sourceId = source.id || D.id();
+      const recipe = {
+        id: D.id(),
+        title,
+        category: f.get("category"),
+        yieldAmount: D.number(f.get("yieldAmount"), { positive: true }),
+        yieldUnit,
+        minutes: D.number(f.get("minutes"), { optional: true }),
+        tags: [],
+        onigiri: false,
+        riceGrams: 600,
+        lines,
+        steps,
+        note: f.get("note"),
+        sourceUrl: source.url,
+        sourceId,
+        photoIds: [],
+        updatedAt: now,
+      };
+      const mediaIds = source.id
+        ? source.mediaIds
+        : await S.addFiles(files, true);
+      const savedSource = {
+        ...source,
+        id: sourceId,
+        mediaIds,
+        aiDraft: draft,
+        aiModel: model,
+        recipeId: recipe.id,
+        originalRecipe: structuredClone(recipe),
+        reviewedAt: now,
+        updatedAt: now,
+        status: "reviewed",
+      };
+      const index = next.sources.findIndex((v) => v.id === sourceId);
+      if (index < 0) next.sources.push(savedSource);
+      else next.sources[index] = savedSource;
+      next.recipes.push(recipe);
+      await commit(next, "確認済みのレシピと元資料を登録しました");
+    },
+    "確認してレシピを登録",
+  );
+  // Object URLs stay private to this document and are released when the dialog closes.
+  const urls = [];
+  for (const file of files) {
+    const url = URL.createObjectURL(file);
+    urls.push(url);
+    const element = document.createElement(
+      file.type === "application/pdf" ? "a" : "img",
+    );
+    if (file.type === "application/pdf") {
+      element.href = url;
+      element.target = "_blank";
+      element.rel = "noopener";
+      element.textContent = "元PDFを開く";
+    } else {
+      element.src = url;
+      element.alt = file.name;
+      element.className = "source-preview";
+    }
+    $("#ai-originals").append(element);
+  }
+  $("#dialog").addEventListener(
+    "close",
+    () => urls.forEach(URL.revokeObjectURL),
+    { once: true },
   );
 }
 async function settingsEditor() {
@@ -1607,6 +1822,7 @@ document.addEventListener("click", async (event) => {
     if (a === "home-settings") return homeSettings();
     if (a === "taxonomy") return taxonomyEditor();
     if (a === "source-new") return sourceEditor(id);
+    if (a === "source-ai") return confirmAI(find("sources", id));
     if (a === "source-view") return sourceView(find("sources", id));
     if (a === "source-recipe") return recipeEditor({}, find("sources", id));
     if (a === "backup") return await backup();
