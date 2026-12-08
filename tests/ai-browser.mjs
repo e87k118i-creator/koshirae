@@ -110,6 +110,14 @@ await page
   .getByRole("button", { name: "確認してレシピを登録", exact: true })
   .click();
 await page.getByText("原資料との照合確認が必要です", { exact: true }).waitFor();
+// Another editor/sync persists an unrelated change while the review is open.
+await page.evaluate(async () => {
+  const store = await import("./src/store.js");
+  const latest = await store.load();
+  latest.shopping.push({id:"concurrent-shopping",name:"別画面の買い物"});
+  latest.mediaManifest = {existing: {name:"existing-photo"}};
+  await store.save(latest);
+});
 await page.getByLabel("原資料と照合し、内容を確認しました").check();
 await page
   .getByRole("button", { name: "確認してレシピを登録", exact: true })
@@ -119,6 +127,8 @@ saved = await page.evaluate(async () =>
   (await import("./src/store.js")).load(),
 );
 assert.equal(saved.recipes.length, 1);
+assert.equal(saved.shopping[0].name, "別画面の買い物");
+assert.equal(saved.mediaManifest.existing.name, "existing-photo");
 assert.equal(saved.ingredients.length, 2);
 assert.equal(saved.sources.length, 1);
 assert.equal(saved.recipes[0].lines[1].amount, null);
@@ -130,6 +140,8 @@ saved = await page.evaluate(async () =>
   (await import("./src/store.js")).load(),
 );
 assert.equal(saved.recipes.length, 1);
+assert.equal(saved.shopping[0].name, "別画面の買い物");
+assert.equal(saved.mediaManifest.existing.name, "existing-photo");
 await browser.close();
 console.log(
   "AI review, consent, cancellation, registration, unknown quantities and persistence passed (mock provider)",
