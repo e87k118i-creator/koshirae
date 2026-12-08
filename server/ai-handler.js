@@ -2,6 +2,7 @@ import {
   AI_MODEL,
   validateAIInput,
   geminiRequest,
+  geminiContentRequest,
   extractionFromResponse,
 } from "../src/ai.js";
 const ORIGIN = "https://e87k118i-creator.github.io";
@@ -127,17 +128,22 @@ export function createAIHandler({
           409,
           "この解析要求は受付済みです。自動で再送しません。結果を受信できなかった場合は資料からもう一度解析してください",
         );
+      const useContent = !input.url;
       const callProvider = () =>
         fetcher(
-          "https://generativelanguage.googleapis.com/v1beta/interactions",
+          useContent
+            ? `https://generativelanguage.googleapis.com/v1beta/models/${AI_MODEL}:generateContent`
+            : "https://generativelanguage.googleapis.com/v1beta/interactions",
           {
             method: "POST",
             headers: {
               "Content-Type": "application/json",
               "x-goog-api-key": env("KOSHIRAE_GEMINI_API_KEY"),
-              "Api-Revision": "2026-05-20",
+              ...(useContent ? {} : { "Api-Revision": "2026-05-20" }),
             },
-            body: JSON.stringify(geminiRequest(input)),
+            body: JSON.stringify(
+              useContent ? geminiContentRequest(input) : geminiRequest(input),
+            ),
             signal: AbortSignal.timeout(40000),
           },
         );

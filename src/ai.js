@@ -205,6 +205,20 @@ export function geminiRequest(input) {
   };
 }
 export function extractionFromResponse(response) {
+  if (Array.isArray(response.candidates)) {
+    const candidate = response.candidates[0];
+    if (candidate?.finishReason !== "STOP")
+      throw Error(
+        "AIの解析が完了しませんでした。出力上限・安全制限の可能性があります",
+      );
+    response = {
+      status: "completed",
+      output_text: (candidate.content?.parts || [])
+        .filter((p) => !p.thought && typeof p.text === "string")
+        .map((p) => p.text)
+        .join(""),
+    };
+  }
   if (response.status !== "completed")
     throw Error("AIの解析が完了しませんでした。自動再送は行いません");
   const parts =
@@ -222,4 +236,28 @@ export function extractionFromResponse(response) {
   if (!text || text.length > 100000)
     throw Error("AIの応答を確認できませんでした");
   return validateExtraction(JSON.parse(text));
+}
+
+// The stateless generateContent API is also supported by this same free-tier model.
+export function geminiContentRequest(input) {
+  const request = geminiRequest(input);
+  if (input.url) throw Error("URL解析には資料取得対応の接続を使用してください");
+  return {
+    systemInstruction: { parts: [{ text: request.system_instruction }] },
+    contents: [
+      {
+        role: "user",
+        parts: request.input.map((p) =>
+          p.type === "text"
+            ? { text: p.text }
+            : { inlineData: { mimeType: p.mime_type, data: p.data } },
+        ),
+      },
+    ],
+    generationConfig: {
+      maxOutputTokens: 6000,
+      responseMimeType: "application/json",
+      responseJsonSchema: extractionSchema,
+    },
+  };
 }

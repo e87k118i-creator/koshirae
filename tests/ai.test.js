@@ -4,6 +4,7 @@ import {
   validateAIInput,
   validateExtraction,
   geminiRequest,
+  geminiContentRequest,
   extractionFromResponse,
   publicSourceUrl,
 } from "../src/ai.js";
@@ -238,4 +239,32 @@ test("persistent 503 stops after two calls and does not expose response text", a
   assert.equal(response.status, 503);
   assert.equal(calls, 2);
   assert.ok(!(await response.text()).includes("private-source"));
+});
+
+test("stateless text and file request uses documented generateContent schema", () => {
+  const body = geminiContentRequest(validateAIInput(input));
+  assert.equal(body.contents[0].role, "user");
+  assert.equal(body.generationConfig.responseMimeType, "application/json");
+  assert.ok(!("store" in body));
+  assert.equal(
+    extractionFromResponse({
+      candidates: [
+        {
+          finishReason: "STOP",
+          content: { parts: [{ text: JSON.stringify(draft) }] },
+        },
+      ],
+    }).title,
+    draft.title,
+  );
+  assert.throws(() =>
+    extractionFromResponse({
+      candidates: [
+        {
+          finishReason: "MAX_TOKENS",
+          content: { parts: [{ text: JSON.stringify(draft) }] },
+        },
+      ],
+    }),
+  );
 });
