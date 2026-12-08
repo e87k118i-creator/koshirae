@@ -146,3 +146,96 @@ test("provider quota failure is surfaced without retry or paid fallback", async 
   assert.equal((await handler(req())).status, 429);
   assert.equal(calls.length, 3);
 });
+
+test("provider diagnostics never return raw errors, keys or source contents", async () => {
+  const handler = createAIHandler({
+    env: (key) =>
+      ({
+        SUPABASE_URL: "https://db.invalid",
+        SUPABASE_SERVICE_ROLE_KEY: "server-secret",
+        KOSHIRAE_GEMINI_API_KEY: "private-key",
+        KOSHIRAE_AI_ENABLED: "true",
+      })[key],
+    fetcher: async (url) =>
+      url.endsWith("/user")
+        ? Response.json({ id: "owner" })
+        : url.includes("/rpc/")
+          ? Response.json("accepted")
+          : Response.json(
+              {
+                error: {
+                  message: "Invalid API key private-key; user source contents",
+                },
+              },
+              { status: 400 },
+            ),
+  });
+  const result = await handler(req());
+  assert.equal(result.status, 502);
+  const body = await result.text();
+  assert.match(body, /KEY-400/);
+  assert.ok(!body.includes("private-key"));
+  assert.ok(!body.includes("user source contents"));
+});
+
+test("explicit 503 retries once, then succeeds without another admission", async () => {
+  let providerCalls = 0,
+    admissions = 0,
+    pauses = 0;
+  const handler = createAIHandler({
+    env: (k) =>
+      ({
+        SUPABASE_URL: "https://db.invalid",
+        SUPABASE_SERVICE_ROLE_KEY: "secret",
+        KOSHIRAE_GEMINI_API_KEY: "secret",
+        KOSHIRAE_AI_ENABLED: "true",
+      })[k],
+    pause: async () => {
+      pauses++;
+    },
+    fetcher: async (url) => {
+      if (url.endsWith("/user")) return Response.json({ id: "owner" });
+      if (url.includes("/rpc/")) {
+        admissions++;
+        return Response.json("accepted");
+      }
+      providerCalls++;
+      return providerCalls === 1
+        ? Response.json({}, { status: 503 })
+        : Response.json({
+            status: "completed",
+            output_text: JSON.stringify(draft),
+          });
+    },
+  });
+  assert.equal((await handler(req())).status, 200);
+  assert.equal(providerCalls, 2);
+  assert.equal(admissions, 1);
+  assert.equal(pauses, 1);
+});
+test("persistent 503 stops after two calls and does not expose response text", async () => {
+  let calls = 0;
+  const handler = createAIHandler({
+    env: (k) =>
+      ({
+        SUPABASE_URL: "https://db.invalid",
+        SUPABASE_SERVICE_ROLE_KEY: "secret",
+        KOSHIRAE_GEMINI_API_KEY: "secret",
+        KOSHIRAE_AI_ENABLED: "true",
+      })[k],
+    pause: async () => {},
+    fetcher: async (url) => {
+      if (url.endsWith("/user")) return Response.json({ id: "owner" });
+      if (url.includes("/rpc/")) return Response.json("accepted");
+      calls++;
+      return Response.json(
+        { error: { message: "private-source" } },
+        { status: 503 },
+      );
+    },
+  });
+  const response = await handler(req());
+  assert.equal(response.status, 503);
+  assert.equal(calls, 2);
+  assert.ok(!(await response.text()).includes("private-source"));
+});

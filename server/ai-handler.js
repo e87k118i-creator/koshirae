@@ -5,7 +5,11 @@ import {
   extractionFromResponse,
 } from "../src/ai.js";
 const ORIGIN = "https://e87k118i-creator.github.io";
-export function createAIHandler({ env, fetcher = fetch }) {
+export function createAIHandler({
+  env,
+  fetcher = fetch,
+  pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+}) {
   return async (req) => {
     const origin = req.headers.get("origin");
     const headers = {
@@ -123,26 +127,64 @@ export function createAIHandler({ env, fetcher = fetch }) {
           409,
           "この解析要求は受付済みです。自動で再送しません。結果を受信できなかった場合は資料からもう一度解析してください",
         );
-      const result = await fetcher(
-        "https://generativelanguage.googleapis.com/v1beta/interactions",
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "x-goog-api-key": env("KOSHIRAE_GEMINI_API_KEY"),
-            "Api-Revision": "2026-05-20",
+      const callProvider = () =>
+        fetcher(
+          "https://generativelanguage.googleapis.com/v1beta/interactions",
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "x-goog-api-key": env("KOSHIRAE_GEMINI_API_KEY"),
+              "Api-Revision": "2026-05-20",
+            },
+            body: JSON.stringify(geminiRequest(input)),
+            signal: AbortSignal.timeout(40000),
           },
-          body: JSON.stringify(geminiRequest(input)),
-          signal: AbortSignal.timeout(80000),
-        },
-      );
-      if (!result.ok)
+        );
+      let result = await callProvider();
+      // Retry only an explicit temporary-unavailable response, never an ambiguous timeout or quota error.
+      if (result.status === 503) {
+        await result.body?.cancel();
+        await pause(1200);
+        result = await callProvider();
+      }
+      if (!result.ok) {
+        const detail = await result.json().catch(() => ({}));
+        // Classify internally; never expose raw provider text, inputs, or credentials.
+        const message = String(
+          detail.error?.message || detail.message || "",
+        ).toLowerCase();
+        const code = /api.?key|credential|authentication/.test(message)
+          ? "KEY"
+          : /revision|version/.test(message)
+            ? "VERSION"
+            : /schema|response_format|invalid.*argument|unknown.*field/.test(
+                  message,
+                )
+              ? "FORMAT"
+              : /model|not.found/.test(message)
+                ? "MODEL"
+                : /permission|denied|billing|disabled/.test(message)
+                  ? "ACCESS"
+                  : result.status === 429
+                    ? "QUOTA"
+                    : "PROVIDER";
+        console.warn(
+          JSON.stringify({
+            event: "koshirae_ai_failure",
+            status: result.status,
+            code,
+          }),
+        );
         return reply(
-          result.status === 429 ? 429 : 502,
+          result.status === 429 ? 429 : result.status === 503 ? 503 : 502,
           result.status === 429
             ? "Geminiの無料枠の上限に達しました。有料化せず停止しました"
-            : "AIサービスが解析を完了できませんでした。資料やURLを確認してください",
+            : result.status === 503
+              ? "GoogleのAIが一時的に利用できません（503）。1回再試行しましたが復旧しないため停止しました。入力を残したまま、少し時間を置いてお試しください"
+              : `AI接続でエラーが発生しました（${code}-${result.status}）。入力内容は変更せず、この表示をお知らせください`,
         );
+      }
       const response = await result.json();
       let draft;
       try {
