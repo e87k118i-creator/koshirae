@@ -310,3 +310,21 @@ export async function markRestored() {
 }
 
 export const referencedIds = referencedMedia;
+
+export async function extractRecipe(input) {
+  const response = await fetch(BASE + "/functions/v1/koshirae-extract", {
+    method: "POST",
+    cache: "no-store",
+    signal: AbortSignal.timeout(100000),
+    headers: {
+      apikey: KEY,
+      Authorization: "Bearer " + (await accessToken()),
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(input),
+  });
+  const result = await response.json();
+  if (!response.ok)
+    throw Error(result.message || "AIの応答を受信できませんでした");
+  return result;
+}
