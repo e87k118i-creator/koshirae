@@ -43,9 +43,8 @@ body {
   font-family: var(--font-body);
   line-height: 1.7;
   text-shadow: var(--text-shadow);
-  background-attachment: fixed;
-  background-position: center;
-  background-size: cover;
+  min-height: 100vh;
+  isolation: isolate;
 }
 button,
 input,
@@ -959,4 +958,47 @@ button.primary,
   *::after {
     text-shadow: none !important;
   }
+}
+
+#app-background {
+  position: fixed;
+  inset: 0;
+  height: 100dvh;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+  background: var(--paper);
+}
+#app-background img,
+.background-preview img {
+  position: absolute;
+  max-width: none;
+  max-height: none;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+.background-preview {
+  position: relative;
+  width: 100%;
+  max-width: 100%;
+  margin: 12px auto;
+  overflow: hidden;
+  border-radius: 12px;
+  background: var(--paper);
+  box-shadow:
+    inset 0 0 0 1px var(--line),
+    0 3px 12px #0002;
+  touch-action: none;
+  cursor: grab;
+}
+.background-preview:active {
+  cursor: grabbing;
+}
+.background-preview span {
+  display: block;
+  padding: 18px;
+  font-size: 0.8rem;
+}
+.background-preview span[hidden] {
+  display: none;
 }

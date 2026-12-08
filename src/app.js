@@ -898,7 +898,7 @@ async function sourceView(source) {
     null,
   );
 }
-function settingsEditor() {
+async function settingsEditor() {
   dialog(
     "表示設定",
     `<div class="fields">${select(
@@ -922,7 +922,15 @@ function settingsEditor() {
         [20, "大"],
       ],
       settings.fontSize || 16,
-    )}${select("文字の種類", "font", ["ゴシック", "明朝"], settings.font || "ゴシック")}${field("パネル不透明度 0–100%", "opacity", settings.opacity ?? 100, "range", 'min="0" max="100"')}<label class="field">タブバー背景の不透明度 <output id="navigation-opacity-value">${esc(settings.navigationOpacity ?? 100)}%</output><input name="navigationOpacity" type="range" min="0" max="100" value="${esc(settings.navigationOpacity ?? 100)}"></label><p class="subtle">0%で透明、100%で不透明。iPadなどの横幅が広い画面では左側のナビゲーションに適用されます。文字・アイコンの濃さは変わりません。</p>${field("影 0–100%", "shadow", settings.shadow ?? 10, "range", 'min="0" max="100"')}${field("背景拡大 100–250%", "backgroundScale", settings.backgroundScale || 100, "range", 'min="100" max="250"')}${field("背景の横位置 0–100%", "backgroundX", settings.backgroundX ?? 50, "range", 'min="0" max="100"')}${field("背景の縦位置 0–100%", "backgroundY", settings.backgroundY ?? 50, "range", 'min="0" max="100"')}${photoInput("背景画像（1枚）")}${check("背景画像を外す", "removeBackground")}</div>`,
+    )}${select("文字の種類", "font", ["ゴシック", "明朝"], settings.font || "ゴシック")}${field("パネル不透明度 0–100%", "opacity", settings.opacity ?? 100, "range", 'min="0" max="100"')}<label class="field">タブバー背景の不透明度 <output id="navigation-opacity-value">${esc(settings.navigationOpacity ?? 100)}%</output><input name="navigationOpacity" type="range" min="0" max="100" value="${esc(settings.navigationOpacity ?? 100)}"></label><p class="subtle">0%で透明、100%で不透明。iPadなどの横幅が広い画面では左側のナビゲーションに適用されます。文字・アイコンの濃さは変わりません。</p>${field("影 0–100%", "shadow", settings.shadow ?? 10, "range", 'min="0" max="100"')}${select(
+      "背景の収め方",
+      "backgroundFit",
+      [
+        ["contain", "写真全体を収める"],
+        ["cover", "画面いっぱいに表示"],
+      ],
+      settings.backgroundFit || "contain",
+    )}<div class="wide"><p class="subtle">写真をドラッグして表示範囲を選べます。下の位置・拡大スライダーでも調整できます。枠がこの端末の画面範囲です。全体表示では縦横比によって余白ができます。</p><div id="background-preview" class="background-preview" aria-label="背景写真の表示範囲"><img alt="背景の範囲プレビュー" hidden draggable="false"><span>背景写真を選んでください</span></div></div>${field("背景拡大 100–250%", "backgroundScale", settings.backgroundScale || 100, "range", 'min="100" max="250"')}${field("背景の横位置 0–100%", "backgroundX", settings.backgroundX ?? 50, "range", 'min="0" max="100"')}${field("背景の縦位置 0–100%", "backgroundY", settings.backgroundY ?? 50, "range", 'min="0" max="100"')}${photoInput("背景画像（1枚）")}${check("背景画像を外す", "removeBackground")}</div>`,
     async (f) => {
       const files = f.getAll("photos").filter((x) => x.size);
       if (files.length > 1) throw Error("背景は1枚を選んでください");
@@ -935,6 +943,7 @@ function settingsEditor() {
         opacity: Number(f.get("opacity")),
         navigationOpacity: Number(f.get("navigationOpacity")),
         shadow: Number(f.get("shadow")),
+        backgroundFit: f.get("backgroundFit"),
         backgroundScale: Number(f.get("backgroundScale")),
         backgroundX: Number(f.get("backgroundX")),
         backgroundY: Number(f.get("backgroundY")),
@@ -948,6 +957,7 @@ function settingsEditor() {
       render();
     },
   );
+  await setupBackgroundEditor();
 }
 document.addEventListener("input", (event) => {
   if (event.target.name === "navigationOpacity") {
@@ -974,17 +984,147 @@ async function applySettings() {
       ? '"Hiragino Mincho ProN","Yu Mincho",serif'
       : '-apple-system,BlinkMacSystemFont,"Hiragino Kaku Gothic ProN",sans-serif',
   );
-  document.body.style.backgroundImage = "none";
+  await applyBackground();
+}
+function placeBackground(frame, img, values) {
+  if (!img.naturalWidth || !frame.clientWidth || !frame.clientHeight) return;
+  const w = frame.clientWidth,
+    h = frame.clientHeight;
+  const fit = values.backgroundFit === "cover" ? Math.max : Math.min;
+  const zoom =
+    Math.min(250, Math.max(100, Number(values.backgroundScale) || 100)) / 100;
+  const ratio = fit(w / img.naturalWidth, h / img.naturalHeight) * zoom;
+  const width = img.naturalWidth * ratio,
+    height = img.naturalHeight * ratio;
+  const x = Math.min(100, Math.max(0, Number(values.backgroundX ?? 50)));
+  const y = Math.min(100, Math.max(0, Number(values.backgroundY ?? 50)));
+  Object.assign(img.style, {
+    width: width + "px",
+    height: height + "px",
+    left: ((w - width) * x) / 100 + "px",
+    top: ((h - height) * y) / 100 + "px",
+  });
+}
+async function applyBackground() {
+  let frame = $("#app-background");
+  if (!frame) {
+    frame = document.createElement("div");
+    frame.id = "app-background";
+    frame.setAttribute("aria-hidden", "true");
+    frame.innerHTML = '<img alt="" draggable="false">';
+    document.body.prepend(frame);
+    const observer = new ResizeObserver(() =>
+      placeBackground(frame, $("img", frame), settings),
+    );
+    observer.observe(frame);
+  }
+  const img = $("img", frame);
+  frame.hidden = true;
+  if (!settings.backgroundId) {
+    img.removeAttribute("src");
+    return;
+  }
+  const m = await media(settings.backgroundId);
+  if (!m) return;
+  img.onload = () => placeBackground(frame, img, settings);
+  img.src = m.url;
+  frame.hidden = false;
+  placeBackground(frame, img, settings);
+}
+async function setupBackgroundEditor() {
+  const form = $("#editor"),
+    frame = $("#background-preview"),
+    img = $("img", frame);
+  let temporaryUrl = null,
+    dragging = null,
+    selection = 0;
+  const values = () => Object.fromEntries(new FormData(form));
+  const paint = () => {
+    frame.style.aspectRatio = innerWidth + " / " + innerHeight;
+    frame.style.width = Math.min(400, innerWidth * 0.4) + "px";
+    placeBackground(frame, img, values());
+  };
+  const show = (url) => {
+    img.onload = paint;
+    img.src = url;
+    img.hidden = false;
+    $("span", frame).hidden = true;
+    paint();
+  };
+  const observer = new ResizeObserver(paint);
+  observer.observe(frame);
+  window.addEventListener("resize", paint);
+  $("#dialog").addEventListener(
+    "close",
+    () => {
+      observer.disconnect();
+      window.removeEventListener("resize", paint);
+      if (temporaryUrl) URL.revokeObjectURL(temporaryUrl);
+    },
+    { once: true },
+  );
+  form.addEventListener("input", (event) => {
+    if (event.target.name.startsWith("background")) paint();
+  });
+  form.addEventListener("change", (event) => {
+    if (event.target.name === "removeBackground")
+      frame.style.opacity = event.target.checked ? "0.35" : "1";
+    if (event.target.name !== "photos") return;
+    selection++;
+    const file = event.target.files[0];
+    if (!file) return;
+    if (temporaryUrl) URL.revokeObjectURL(temporaryUrl);
+    temporaryUrl = URL.createObjectURL(file);
+    for (const [key, value] of Object.entries({
+      backgroundScale: 100,
+      backgroundX: 50,
+      backgroundY: 50,
+    }))
+      form.elements[key].value = value;
+    form.elements.removeBackground.checked = false;
+    frame.style.opacity = "1";
+    show(temporaryUrl);
+  });
+  frame.addEventListener("pointerdown", (event) => {
+    if (img.hidden) return;
+    dragging = {
+      id: event.pointerId,
+      x: event.clientX,
+      y: event.clientY,
+      startX: Number(form.elements.backgroundX.value),
+      startY: Number(form.elements.backgroundY.value),
+      dx: frame.clientWidth - parseFloat(img.style.width),
+      dy: frame.clientHeight - parseFloat(img.style.height),
+    };
+    frame.setPointerCapture(event.pointerId);
+    event.preventDefault();
+  });
+  frame.addEventListener("pointermove", (event) => {
+    if (!dragging || dragging.id !== event.pointerId) return;
+    for (const [key, delta, extent, start] of [
+      ["backgroundX", event.clientX - dragging.x, dragging.dx, dragging.startX],
+      ["backgroundY", event.clientY - dragging.y, dragging.dy, dragging.startY],
+    ])
+      if (Math.abs(extent) > 1)
+        form.elements[key].value = Math.min(
+          100,
+          Math.max(0, start + (delta / extent) * 100),
+        );
+    paint();
+  });
+  const end = () => {
+    dragging = null;
+  };
+  frame.addEventListener("pointerup", end);
+  frame.addEventListener("pointercancel", end);
+  frame.addEventListener("lostpointercapture", end);
+  paint();
   if (settings.backgroundId) {
     const m = await media(settings.backgroundId);
-    if (m) {
-      document.body.style.backgroundImage = `url("${m.url}")`;
-      document.body.style.backgroundSize =
-        (settings.backgroundScale || 100) + "%";
-      document.body.style.backgroundPosition = `${settings.backgroundX ?? 50}% ${settings.backgroundY ?? 50}%`;
-    }
+    if (m && !selection && form.isConnected) show(m.url);
   }
 }
+
 function homeSettings() {
   const labels = {
     favorites: "お気に入り",
