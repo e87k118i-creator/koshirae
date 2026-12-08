@@ -26,6 +26,9 @@
     inset 0 3px 2px rgba(255, 255, 255, calc(var(--opacity) * 0.98)),
     inset 2px 0 2px rgba(255, 255, 255, calc(var(--opacity) * 0.85)),
     inset 0 -4px 3px rgba(80, 90, 55, calc(var(--shadow) * 2.5));
+  --text-shadow:
+    0 1px 1px rgba(30, 40, 24, 0.24), 0 0 3px rgba(255, 255, 255, 0.75);
+  --light-text-shadow: 0 1px 2px rgba(15, 25, 12, 0.5);
   --font-size: 16px;
   color-scheme: light;
   font-size: var(--font-size);
@@ -39,6 +42,7 @@ body {
   background: var(--paper);
   font-family: var(--font-body);
   line-height: 1.7;
+  text-shadow: var(--text-shadow);
   background-attachment: fixed;
   background-position: center;
   background-size: cover;
@@ -48,6 +52,7 @@ input,
 select,
 textarea {
   font: inherit;
+  text-shadow: inherit;
 }
 button,
 a,
@@ -937,4 +942,21 @@ footer {
   background: white;
   color: #2f3d2d;
   margin-left: 8px;
+}
+
+button.primary,
+.brand-mark,
+#toast,
+.update-notice {
+  text-shadow: var(--light-text-shadow);
+}
+.update-notice button {
+  text-shadow: var(--text-shadow);
+}
+@media (forced-colors: active) {
+  *,
+  *::before,
+  *::after {
+    text-shadow: none !important;
+  }
 }
