@@ -4,7 +4,7 @@ import {recipePaper} from '../src/recipe-print.js';
 test('step photos stay with their step, reject external images and leave no empty figure',()=>{
  const html=recipePaper({title:'Test',steps:['First','Second','Third'],lines:[]},[],{stepPhotoUrls:['data:image/png;base64,AAAA','','https://example.com/private.jpg']});
  assert.equal((html.match(/<figure/g)||[]).length,1);
- assert.match(html,/First<figure class="paper-step-photo">/);
+ assert.match(html, /has-photo/);assert.ok(html.indexOf('<figure')<html.indexOf('First</span>'));
  assert.ok(!html.includes('private.jpg'));
 });
 test('recipe output preserves stored amounts, unknown quantities and source, excluding unrelated data',()=>{
