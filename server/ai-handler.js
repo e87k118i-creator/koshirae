@@ -3,6 +3,7 @@ import { noteArticleUrl, fetchNoteText } from "./web-source.js";
 import {
   AI_MODEL,
   AI_MAX_BYTES,
+  isVideo,
   validateAIInput,
   geminiRequest,
   geminiContentRequest,
@@ -142,10 +143,11 @@ export function createAIHandler({
       reservationInput = {p_request_id: input.requestId, p_owner_id: user.id, p_environment: input.environment};
       // Production release authorized; both environments use the verified model.
       const model = AI_MODEL;
-      let providerInput = input;
-      let sourceMethod = "provider";
+      const uploadedVideo = input.files.some(f => isVideo(f.type));
+      let providerInput = uploadedVideo ? {...input, url: "", text: `Source URL (reference only): ${input.url}\n${input.text}`} : input;
+      let sourceMethod = uploadedVideo ? "uploaded-video" : "provider";
       // Public note retrieval is available in both isolated workspaces.
-      if (input.url && noteArticleUrl(input.url)) {
+      if (!uploadedVideo && input.url && noteArticleUrl(input.url)) {
         try {
           const article = await fetchNoteText(input.url, fetcher);
           providerInput = {
@@ -164,7 +166,7 @@ export function createAIHandler({
       }
       let instagramNotice = "";
       let instagramUrl;
-      try { instagramUrl = input.url && socialPostUrl(input.url); }
+      try { instagramUrl = !uploadedVideo && input.url && socialPostUrl(input.url); }
       catch (e) { return reply(422, e.message); }
       if (instagramUrl) {
         const platform = instagramUrl.includes("facebook.com/") ? "Facebook" : "Instagram";

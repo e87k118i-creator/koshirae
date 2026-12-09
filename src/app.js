@@ -502,7 +502,7 @@ function shopping() {
 function manage() {
   return (
     heading("管理", "料理帖を、あなたらしく整える。") +
-    `<section class="panel"><div class="panel-head"><h2>レシピを取り込む</h2><small>資料から、料理帖へ</small></div><p class="subtle">動画・Webの出典、写真・複数ページ・PDFを保存し、元資料と照合して手入力できます。ログイン後はGemini無料枠でAI抽出し、内容を確認・修正して登録できます。Instagram・Facebookは「＋ 動画URL」から公開投稿のURLを指定できます。取得制限のある投稿は、説明文の貼り付けや画像添付が必要です。</p><div class="toolbar">${["動画URL", "Webサイト", "画像・写真", "PDF"].map((t) => button("＋ " + t, "source-new", t, "secondary")).join("")}</div>${live(
+    `<section class="panel"><div class="panel-head"><h2>レシピを取り込む</h2><small>資料から、料理帖へ</small></div><p class="subtle">動画・Webの出典、写真・複数ページ・PDFを保存し、元資料と照合して手入力できます。ログイン後はGemini無料枠でAI抽出し、内容を確認・修正して登録できます。Instagram・Facebookは「＋ 動画URL」から公開投稿のURLを指定できます。取得制限のある投稿は、説明文の貼り付けや画像添付が必要です。</p><div class="toolbar">${["動画URL", "動画ファイル", "Webサイト", "画像・写真", "PDF"].map((t) => button("＋ " + t, "source-new", t, "secondary")).join("")}</div>${live(
       "sources",
     )
       .map(
@@ -867,13 +867,14 @@ function priceHistory(index) {
 function sourceEditor(type) {
   dialog(
     "元資料を保存",
-    `<div class="notice">AI抽出はログインが必要です。選択した資料だけをGoogleへ送信します。無料枠ではサービス改善に利用される場合があります。解析は4点・合計6MB、本文30,000文字まで。結果は確認してから登録します。</div><div class="fields">${field("資料・料理の名前", "title", "", "text", "required")}${field("出典URL", "url", "", "url")}${field("雑誌・書籍名・ページ", "citation")}${area("原文・確認メモ", "text")}<label class="field wide">元画像・PDF（複数可・25MB/点まで）<input name="files" type="file" accept="image/jpeg,image/png,image/webp,application/pdf" multiple></label>${select(
+    `<p class="notice">画面録画はMP4/MOV・合計6MBまで。大きい場合は写真アプリで必要な場面だけに短く切り出してください。動画本体は料理帖に保管しません。通知など不要な情報が映り込んでいないか確認してください。</p><div class="notice">AI抽出はログインが必要です。選択した資料だけをGoogleへ送信します。無料枠ではサービス改善に利用される場合があります。解析は4点・合計6MB、本文30,000文字まで。結果は確認してから登録します。</div><div class="fields">${field("資料・料理の名前", "title", "", "text", "required")}${field("出典URL", "url", "", "url")}${field("雑誌・書籍名・ページ", "citation")}${area("原文・確認メモ", "text")}<label class="field wide">画像・PDF・画面録画（MP4/MOV）<input name="files" type="file" accept="image/jpeg,image/png,image/webp,application/pdf,video/mp4,video/quicktime,.mp4,.mov" multiple></label>${select(
       "取り込み方法",
       "importMode",
       [
         ["manual", "資料だけ保存"],
         ["ai", "AIで読み取って確認"],
       ],
+      type === "動画ファイル" ? "ai" : "manual",
     )}${check("選択した資料をGoogleへ送信することに同意する", "aiConsent")}</div>`,
     async (f, form) => {
       const files = f.getAll("files").filter((x) => x.size);
@@ -890,6 +891,8 @@ function sourceEditor(type) {
           throw Error("Googleへの送信に同意してください");
         return runAI(source, files, form);
       }
+      if (files.some((file) => AI.isVideo(AI.sourceFileType(file))))
+        throw Error("動画は「AIで読み取って確認」を選んでください。動画本体の保管には対応していません");
       await upsert("sources", {
         title: f.get("title"),
         type,
@@ -917,7 +920,7 @@ async function sourceView(source) {
   }
   dialog(
     "元資料と照合",
-    `<h3>${esc(source.title)}</h3><p>${esc(source.citation)}</p>${safeLink(source.url, "出典を開く")}<div class="preserve">${esc(source.text)}</div>${previews}<p class="notice">元資料の保存内容は保持し、改良したレシピと区別します。数字・単位・工程を原文と照合してください。</p>${source.originalRecipe ? `<details><summary>登録時の原典を表示</summary><div class="preserve">${esc(JSON.stringify(source.originalRecipe, null, 2))}</div></details>` : ""}${button(source.recipeId ? "別のレシピとして登録" : "内容を確認してレシピを書く", "source-recipe", source.id, "primary")}${button("AIで読み取る", "source-ai", source.id, "secondary")}${button("資料を削除", "delete-sources", source.id, "danger")}`,
+    `<h3>${esc(source.title)}</h3><p>${esc(source.citation)}</p>${safeLink(source.url, "出典を開く")}<div class="preserve">${esc(source.text)}</div>${previews}<p class="notice">元資料の保存内容は保持し、改良したレシピと区別します。数字・単位・工程を原文と照合してください。</p>${source.videoSourceNames?.length ? `<p class="notice">元動画：${source.videoSourceNames.map(esc).join(" / ")}。動画本体は保管していません。再解析は「＋ 動画ファイル」から再添付してください。</p>` : ""}${source.originalRecipe ? `<details><summary>登録時の原典を表示</summary><div class="preserve">${esc(JSON.stringify(source.originalRecipe, null, 2))}</div></details>` : ""}${button(source.recipeId ? "別のレシピとして登録" : "内容を確認してレシピを書く", "source-recipe", source.id, "primary")}${source.videoSourceNames?.length ? "" : button("AIで読み取る", "source-ai", source.id, "secondary")}${button("資料を削除", "delete-sources", source.id, "danger")}`,
     null,
   );
 }
@@ -946,7 +949,7 @@ async function runAI(source, files, form) {
     files.length > 4 ||
     files.reduce((n, f) => n + f.size, 0) > AI.AI_MAX_BYTES
   )
-    throw Error("AI解析は4点・合計6MB以内です。資料だけ保存することもできます");
+    throw Error("AI解析は4点・合計6MB以内です。動画が大きい場合は写真アプリで必要な場面だけに短く切り出してください");
   const owner = Cloud.owner();
   const encoded = await Promise.all(
     files.map(
@@ -956,7 +959,7 @@ async function runAI(source, files, form) {
           reader.onload = () =>
             resolve({
               name: file.name,
-              type: file.type,
+              type: AI.sourceFileType(file),
               data: reader.result.split(",")[1],
             });
           reader.onerror = () => reject(Error("資料を読み込めません"));
@@ -994,7 +997,7 @@ function aiReview(source, files, draft, model, owner) {
     `<fieldset class="wide"><legend>材料 ${i + 1}</legend><p class="subtle">原表記：${esc(item.original)} / 根拠：${esc(item.evidence || "記載なし・要確認")}</p><div class="fields">${field("食材名", "aiName" + i, item.name, "text", 'required maxlength="100"')}${select("登録先", "aiMatch" + i, [["", "新しい食材として登録"], ...live("ingredients").map((v) => [v.id, v.name])], live("ingredients").find((v) => v.name === item.name)?.id || "")}${field("分量（不明・適量は空欄）", "aiAmount" + i, item.amount, "number", 'min="0" step="any"')}${field("単位", "aiUnit" + i, item.unit)}</div></fieldset>`;
   dialog(
     "AI抽出結果を確認",
-    `<p class="notice">AIは誤読することがあります。人数・分量・単位・工程を原資料と照合してください。空欄の分量は未確認として保存します。価格・栄養値は生成しません。</p>${safeLink(source.url, "出典を開く")}<details><summary>元の本文・出典</summary><p>${esc(source.citation)}</p><div class="preserve">${esc(source.text)}</div></details><div id="ai-originals"></div>${draft.warnings.map((w) => `<p class="notice warning">${esc(w)}</p>`).join("")}<div class="fields">${field("料理名", "title", draft.title, "text", 'required maxlength="150"')}${select("分類", "category", data.taxonomy.categories)}${field("基準の分量（不明なら確認して入力）", "yieldAmount", draft.yieldAmount, "number", 'required min="0.0001" step="any"')}${field("基準の単位", "yieldUnit", draft.yieldUnit, "text", 'required maxlength="30"')}<p class="subtle">分量の根拠：${esc(draft.yieldEvidence || "記載なし")}</p>${field("調理時間（分）", "minutes", draft.minutes, "number", 'min="0" step="any"')}<p class="subtle">時間の根拠：${esc(draft.minutesEvidence || "記載なし")}</p>${draft.ingredients.map(row).join("")}${area("調理手順（1行1工程）", "steps", draft.steps.map((s) => s.text).join("\n"))}<details class="wide"><summary>工程の根拠</summary>${draft.steps.map((s) => `<p>${esc(s.evidence || "記載なし・要確認")}</p>`).join("")}</details>${area("覚書", "note")}${check("原資料と照合し、内容を確認しました", "reviewed")}</div>`,
+    `<p class="notice">AIは誤読することがあります。人数・分量・単位・工程を原資料と照合してください。空欄の分量は未確認として保存します。価格・栄養値は生成しません。</p>${safeLink(source.url, "出典を開く")}${files.some(f => AI.isVideo(AI.sourceFileType(f))) ? '<p class="notice">動画は下で再生して照合できます。登録後も元動画は端末に残してください（料理帖に動画本体は保管しません）。</p>' : ""}<details><summary>元の本文・出典</summary><p>${esc(source.citation)}</p><div class="preserve">${esc(source.text)}</div></details><div id="ai-originals"></div>${draft.warnings.map((w) => `<p class="notice warning">${esc(w)}</p>`).join("")}<div class="fields">${field("料理名", "title", draft.title, "text", 'required maxlength="150"')}${select("分類", "category", data.taxonomy.categories)}${field("基準の分量（不明なら確認して入力）", "yieldAmount", draft.yieldAmount, "number", 'required min="0.0001" step="any"')}${field("基準の単位", "yieldUnit", draft.yieldUnit, "text", 'required maxlength="30"')}<p class="subtle">分量の根拠：${esc(draft.yieldEvidence || "記載なし")}</p>${field("調理時間（分）", "minutes", draft.minutes, "number", 'min="0" step="any"')}<p class="subtle">時間の根拠：${esc(draft.minutesEvidence || "記載なし")}</p>${draft.ingredients.map(row).join("")}${area("調理手順（1行1工程）", "steps", draft.steps.map((s) => s.text).join("\n"))}<details class="wide"><summary>工程の根拠</summary>${draft.steps.map((s) => `<p>${esc(s.evidence || "記載なし・要確認")}</p>`).join("")}</details>${area("覚書", "note")}${check("原資料と照合し、内容を確認しました", "reviewed")}</div>`,
     async (f) => {
       if (Cloud.owner() !== owner)
         throw Error("アカウントが変わったため停止しました");
@@ -1069,11 +1072,12 @@ function aiReview(source, files, draft, model, owner) {
       };
       const mediaIds = source.id
         ? source.mediaIds
-        : (savedMediaIds ??= await S.addFiles(files, true));
+        : (savedMediaIds ??= await S.addFiles(files.filter((file) => !AI.isVideo(AI.sourceFileType(file))), true));
       const savedSource = {
         ...source,
         id: sourceId,
         mediaIds,
+        videoSourceNames: source.videoSourceNames || files.filter((file) => AI.isVideo(AI.sourceFileType(file))).map((file) => file.name),
         aiDraft: draft,
         aiModel: model,
         recipeId: recipe.id,
@@ -1096,7 +1100,7 @@ function aiReview(source, files, draft, model, owner) {
     const url = URL.createObjectURL(file);
     urls.push(url);
     const element = document.createElement(
-      file.type === "application/pdf" ? "a" : "img",
+      file.type === "application/pdf" ? "a" : AI.isVideo(AI.sourceFileType(file)) ? "video" : "img",
     );
     if (file.type === "application/pdf") {
       element.href = url;
@@ -1105,6 +1109,7 @@ function aiReview(source, files, draft, model, owner) {
       element.textContent = "元PDFを開く";
     } else {
       element.src = url;
+      if (element.tagName === "VIDEO") { element.controls = true; element.playsInline = true; element.preload = "metadata"; }
       element.alt = file.name;
       element.className = "source-preview";
     }

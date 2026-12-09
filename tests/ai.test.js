@@ -7,7 +7,23 @@ import {
   geminiContentRequest,
   extractionFromResponse,
   publicSourceUrl,
+  sourceFileType,
 } from "../src/ai.js";
+
+test('screen recordings accept MP4/MOV and enforce the shared inline budget', () => {
+  const bytes = Buffer.alloc(24); bytes.write('ftyp', 4);
+  for (const type of ['video/mp4', 'video/quicktime']) {
+    const file = {type, name:'recording.mov', data:bytes.toString('base64')};
+    const valid = validateAIInput({...input, files:[file]});
+    assert.equal(geminiContentRequest(valid).contents[0].parts.at(-1).inlineData.mimeType, type);
+    assert.throws(() => validateAIInput({...input, files:[{...file, data:Buffer.alloc(24).toString('base64')}]}));
+    const large = Buffer.alloc(6 * 1024 * 1024 + 1); large.write('ftyp', 4);
+    assert.throws(() => validateAIInput({...input, files:[{...file, data:large.toString('base64')}]}));
+  }
+  assert.equal(sourceFileType({type:'', name:'Recording.MOV'}), 'video/quicktime');
+  assert.equal(sourceFileType({type:'application/octet-stream', name:'Recording.mp4'}), 'video/mp4');
+  assert.equal(sourceFileType({type:'text/html', name:'Recording.mp4'}), 'text/html');
+});
 import { createAIHandler as rawAIHandler } from "../server/ai-handler.js";
 // Existing provider tests exclude accounting calls; quota lifecycle has dedicated tests.
 function createAIHandler(options) {
