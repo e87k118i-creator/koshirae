@@ -81,10 +81,16 @@ export async function createRecipePdf(recipe, ingredients, {photoBlob, stepPhoto
       const names=wrap(item.name,nameWidth,21),amounts=wrap(item.quantity,amountWidth,21);
       return Array.from({length:Math.max(names.length,amounts.length)},(_,i)=>({name:names[i]||'',quantity:amounts[i]||''}));
     });
-    const methodBlocks=(recipe.steps||[]).map((step,i)=>[
-      ...wrap(`${i+1}.　${step}`,rightWidth,22).map(text=>({text,height:32})),
-      ...(stepPhotoBlobs[i] ? [{blob:stepPhotoBlobs[i],height:240,number:i+1}] : [])
-    ]);
+    const stepImageWidth=150,stepImageHeight=120,stepImageGap=20;
+    const methodBlocks=(recipe.steps||[]).map((step,i)=>{
+      const blob=stepPhotoBlobs[i],offset=blob?stepImageWidth+stepImageGap:0;
+      const rows=wrap(`${i+1}.　${step}`,rightWidth-offset,22).map(text=>({text,height:32,offset}));
+      if(blob){
+        while(rows.length<4)rows.push({text:'',height:32,offset});
+        rows[0].blob=blob;
+      }
+      return rows;
+    });
     const leftState={block:0,line:0},rightState={block:0,line:0};
     const hasMore=(blocks,state)=>state.block<blocks.length;
     const columnHeading=(label,x,width,top)=>{
@@ -98,7 +104,7 @@ export async function createRecipePdf(recipe, ingredients, {photoBlob, stepPhoto
         // Keep ordinary rows/steps together; split a genuinely page-long block safely.
         const fullPageCapacity=BOTTOM-(191+20+(isMaterial?87:62));
         if(state.line===0 && remaining<=fullPageCapacity && cursor+remaining>BOTTOM)break;
-        while(state.line<block.length && cursor+(block[state.line].height||32)<=BOTTOM){
+        while(state.line<block.length && cursor+(block[state.line].blob?128:(block[state.line].height||32))<=BOTTOM){
           const row=block[state.line];
           font(isMaterial?21:22);
           if(isMaterial){ctx.fillText(row.name,x,cursor);ctx.fillText(row.quantity,amountX,cursor);}
@@ -106,11 +112,11 @@ export async function createRecipePdf(recipe, ingredients, {photoBlob, stepPhoto
             const url=URL.createObjectURL(row.blob),image=new Image();
             try {
               image.src=url;await image.decode();check();
-              const height=row.height-34,scale=Math.min(rightWidth/image.naturalWidth,height/image.naturalHeight);
-              ctx.drawImage(image,x,cursor+8,image.naturalWidth*scale,image.naturalHeight*scale);
-              font(14);ctx.fillStyle=GREEN;ctx.fillText(`手順 ${row.number}`,x,cursor+row.height-20);
+              const scale=Math.min(stepImageWidth/image.naturalWidth,stepImageHeight/image.naturalHeight);
+              ctx.drawImage(image,x,cursor+4,image.naturalWidth*scale,image.naturalHeight*scale);
+              font(22);ctx.fillText(row.text,x+row.offset,cursor);
             } finally {URL.revokeObjectURL(url);image.src='';}
-          } else ctx.fillText(row.text,x,cursor);
+          } else ctx.fillText(row.text,x+(row.offset||0),cursor);
           state.line++;cursor+=row.height||32;
         }
         if(state.line<block.length)break;

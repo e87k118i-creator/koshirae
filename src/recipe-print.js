@@ -15,10 +15,10 @@ export function recipePaper(recipe, ingredients, {photoUrl='', citation='', step
       const quantity=line.amount==null ? line.original || '分量未確認' : amount(line.amount)+(line.unit||'');
       return `<tr><td>${escape(ingredient?.name || '名称未確認の材料')}</td><td>${escape(quantity)}</td></tr>`;
     }).join('')}</tbody></table></section>
-    <section><h2><small>02</small> 作り方</h2><ol>${(recipe.steps||[]).map((step,index)=>{
+    <section><h2><small>02</small> 作り方</h2><ol class="paper-method">${(recipe.steps||[]).map((step,index)=>{
       const url=stepPhotoUrls[index]||'';
       const safe=/^(blob:|data:image\/(jpeg|png|webp);base64,)/.test(url);
-      return `<li>${escape(step)}${safe?`<figure class="paper-step-photo"><img src="${escape(url)}" alt="手順${index+1}の写真"></figure>`:''}</li>`;
+      return `<li><div class="paper-step-content${safe?' has-photo':''}">${safe?`<figure class="paper-step-photo"><img src="${escape(url)}" alt="${index+1}"></figure>`:''}<span>${index+1}.　${escape(step)}</span></div></li>`;
     }).join('')}</ol></section></div>
     ${recipe.note ? `<section class="paper-note"><h2><small>NOTE</small> 覚書と工夫</h2><p>${escape(recipe.note)}</p></section>` : ''}
     ${source||citation ? `<footer class="paper-source"><strong>出典</strong>${citation?`<p>${escape(citation)}</p>`:''}${source?`<p><a href="${escape(source)}" target="_blank" rel="noopener noreferrer">${escape(source)}</a></p>`:''}</footer>`:''}
