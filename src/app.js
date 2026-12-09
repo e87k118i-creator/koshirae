@@ -2,6 +2,7 @@ import * as D from "./domain.js";
 import * as S from "./store.js";
 import * as Cloud from "./sync.js";
 import * as AI from "./ai.js";
+import { prepareAttachments } from "./video.js";
 const $ = (s, root = document) => root.querySelector(s);
 const esc = (s) =>
   String(s ?? "").replace(
@@ -867,7 +868,7 @@ function priceHistory(index) {
 function sourceEditor(type) {
   dialog(
     "元資料を保存",
-    `<p class="notice">画面録画はMP4/MOV・合計6MBまで。大きい場合は写真アプリで必要な場面だけに短く切り出してください。動画本体は料理帖に保管しません。通知など不要な情報が映り込んでいないか確認してください。</p><div class="notice">AI抽出はログインが必要です。選択した資料だけをGoogleへ送信します。無料枠ではサービス改善に利用される場合があります。解析は4点・合計6MB、本文30,000文字まで。結果は確認してから登録します。</div><div class="fields">${field("資料・料理の名前", "title", "", "text", "required")}${field("出典URL", "url", "", "url")}${field("雑誌・書籍名・ページ", "citation")}${area("原文・確認メモ", "text")}<label class="field wide">画像・PDF・画面録画（MP4/MOV）<input name="files" type="file" accept="image/jpeg,image/png,image/webp,application/pdf,video/mp4,video/quicktime,.mp4,.mov" multiple></label>${select(
+    `<p class="notice">画面録画はMP4/MOV対応。大きい動画は端末内で音声を含め自動圧縮します（元動画1本250MB・3分まで）。圧縮には動画と同じくらい時間がかかります。画面を開いたままお待ちください。送信は圧縮後の添付合計6MBまでです。動画本体は料理帖に保管しません。通知など不要な情報が映り込んでいないか確認してください。</p><div class="notice">AI抽出はログインが必要です。選択した資料だけをGoogleへ送信します。無料枠ではサービス改善に利用される場合があります。解析は4点・合計6MB、本文30,000文字まで。結果は確認してから登録します。</div><div class="fields">${field("資料・料理の名前", "title", "", "text", "required")}${field("出典URL", "url", "", "url")}${field("雑誌・書籍名・ページ", "citation")}${area("原文・確認メモ", "text")}<label class="field wide">画像・PDF・画面録画（MP4/MOV）<input name="files" type="file" accept="image/jpeg,image/png,image/webp,application/pdf,video/mp4,video/quicktime,.mp4,.mov" multiple></label>${select(
       "取り込み方法",
       "importMode",
       [
@@ -945,14 +946,19 @@ function confirmAI(source) {
 }
 async function runAI(source, files, form) {
   if (!Cloud.signedIn()) throw Error("管理からメールでログインしてください");
-  if (
-    files.length > 4 ||
-    files.reduce((n, f) => n + f.size, 0) > AI.AI_MAX_BYTES
-  )
-    throw Error("AI解析は4点・合計6MB以内です。動画が大きい場合は写真アプリで必要な場面だけに短く切り出してください");
   const owner = Cloud.owner();
+  const controller = new AbortController(), modal = $("#dialog");
+  const cancel = () => controller.abort();
+  modal.addEventListener("close", cancel, {once:true});
+  let prepared;
+  try {
+    prepared = await prepareAttachments(files, {signal:controller.signal, host:form,
+      onProgress:(index, percent) => {$(".error", form).textContent = `動画${index}を端末内で圧縮中… ${percent}%（画面を開いたままお待ちください）`;}});
+  } finally {modal.removeEventListener("close", cancel);}
+  if (!form.isConnected || !modal.open || controller.signal.aborted) return;
+  if (Cloud.owner() !== owner) throw Error("アカウントが変わったため停止しました");
   const encoded = await Promise.all(
-    files.map(
+    prepared.map(
       (file) =>
         new Promise((resolve, reject) => {
           const reader = new FileReader();
@@ -976,16 +982,20 @@ async function runAI(source, files, form) {
     url: source.url,
     files: encoded,
   });
+  if (!form.isConnected || !modal.open || Cloud.owner() !== owner) return;
   $(".error", form).textContent = "解析中です。最大90秒ほどお待ちください…";
   const result = await Cloud.extractRecipe(input);
   if (Cloud.owner() !== owner)
     throw Error("アカウントが変わったため停止しました");
   // Closing the form cancels presentation/saving, even if the remote request finishes.
   if (!form.isConnected || !$("#dialog").open) return;
+  const draft = AI.validateExtraction(result.draft);
+  if (prepared.some((file, i) => file !== files[i]))
+    draft.warnings.unshift("端末内で圧縮した動画から読み取りました。小さい文字や一瞬だけ映る分量は、下の元動画と照合してください。");
   aiReview(
     source,
     files,
-    AI.validateExtraction(result.draft),
+    draft,
     result.model,
     owner,
   );
