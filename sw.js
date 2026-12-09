@@ -16,6 +16,7 @@ const FILES = [
   "./src/ai.js",
   "./src/video.js",
   "./src/recipe-print.js",
+  "./src/recipe-pdf.js",
   "./src/print-page.js",
   "./src/domain.js",
   "./src/store.js",
