@@ -6,6 +6,7 @@ await mkdir(out, { recursive: true });
 for (const name of [
   "index.html",
   "update.html",
+  "print.html",
   "styles.css",
   "recipe-print.css",
   "manifest.webmanifest",

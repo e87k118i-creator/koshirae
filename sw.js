@@ -4,6 +4,7 @@ const CACHE = PREFIX + "BUILD_VERSION";
 const FILES = [
   "./",
   "./index.html",
+  "./print.html",
   "./styles.css",
   "./recipe-print.css",
   "./manifest.webmanifest",
@@ -15,6 +16,7 @@ const FILES = [
   "./src/ai.js",
   "./src/video.js",
   "./src/recipe-print.js",
+  "./src/print-page.js",
   "./src/domain.js",
   "./src/store.js",
   "./src/sync.js",

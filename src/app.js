@@ -786,16 +786,33 @@ async function recipePrint(recipe) {
   const form = $("#editor");
   const photo = snapshot.photoIds?.[0] ? await media(snapshot.photoIds[0]) : null;
   if (!form.isConnected || !$("#dialog").open) return;
-  form.innerHTML = `<p class="notice">保存済みの基準分量で、代表写真・材料・手順・覚書・出典を出力します。画面で変更した調理分量や仕入れ価格は含みません。</p><p>「PDFを保存・印刷」を押すと端末の印刷画面が開きます。iPhone・iPadはプレビューを拡大して共有 →「ファイルに保存」。パソコンは出力先で「PDFに保存」を選べます。用紙はA4、ヘッダー・フッターはオフがおすすめです。</p>${snapshot.photoIds?.length && !photo ? '<p class="notice warning">代表写真を取得できませんでした。写真なしで出力します。写真を含める場合は同期後に開き直してください。</p>' : ''}<button type="button" class="primary" id="recipe-print-button" disabled>写真と文字を準備中…</button><p class="error" role="alert"></p>${recipePaper(snapshot, ingredients, {photoUrl:photo?.url, citation})}`;
+  form.innerHTML = `<p class="notice">保存済みの基準分量で、代表写真・材料・手順・覚書・出典を出力します。画面で変更した調理分量や仕入れ価格は含みません。</p><p>「PDF・印刷画面を開く」で専用画面へ移動し、そこで「PDF保存・印刷」を押してください。iPhone・iPadはプレビューを拡大して共有 →「ファイルに保存」。パソコンは出力先で「PDFに保存」を選べます。用紙はA4、ヘッダー・フッターはオフがおすすめです。</p>${snapshot.photoIds?.length && !photo ? '<p class="notice warning">代表写真を取得できませんでした。写真なしで出力します。写真を含める場合は同期後に開き直してください。</p>' : ''}<button type="button" class="primary" id="recipe-print-button" disabled>写真と文字を準備中…</button><p class="error" role="alert"></p>${recipePaper(snapshot, ingredients, {photoUrl:photo?.url, citation})}`;
   const printButton = $("#recipe-print-button", form);
   try {
     await Promise.all([document.fonts.ready, ...[...form.querySelectorAll('.recipe-paper img')].map(img => img.decode())]);
+    const photoData = photo ? await new Promise((resolve, reject) => {
+      const reader = new FileReader(); reader.onload = () => resolve(reader.result); reader.onerror = reject; reader.readAsDataURL(photo.blob);
+    }) : '';
     if (!form.isConnected) return;
-    printButton.disabled = false; printButton.textContent = "PDFを保存・印刷";
+    printButton.disabled = false; printButton.textContent = "PDF・印刷画面を開く";
     printButton.addEventListener("click", () => {
-      const title = document.title; document.title = snapshot.title + " — こしらえ";
-      window.addEventListener("afterprint", () => {document.title = title;}, {once:true});
-      window.print();
+      const token = crypto.randomUUID(); let popup, timer;
+      const cleanup = () => {clearTimeout(timer); window.removeEventListener('message', receive);};
+      const receive = event => {
+        if(event.source !== popup || event.origin !== location.origin || event.data?.token !== token) return;
+        if(event.data.type === 'koshirae-print-ready') {
+          const fields = ['title','category','yieldAmount','yieldUnit','minutes','onigiri','riceGrams','lines','steps','note','sourceUrl'];
+          const output = Object.fromEntries(fields.map(key => [key,snapshot[key]]));
+          popup.postMessage({type:'koshirae-print-data', token, recipe:output,
+            ingredients:ingredients.filter(i=>snapshot.lines.some(line=>line.ingredientId===i.id)).map(i=>({id:i.id,name:i.name})),
+            options:{photoUrl:photoData,citation}}, location.origin);
+        } else if(event.data.type === 'koshirae-print-received') cleanup();
+      };
+      window.addEventListener('message', receive);
+      popup = window.open('./print.html#'+token, '_blank');
+      if(!popup) {cleanup(); $('.error', form).textContent='出力画面を開けませんでした。Safariのポップアップ制限を確認して、もう一度押してください。'; return;}
+      $('.error', form).textContent='別画面を開きました。そちらの「PDF保存・印刷」を押してください。';
+      timer=setTimeout(cleanup,45000);
     });
   } catch {$(".error", form).textContent = "写真の準備ができませんでした。通信状態を確認して開き直してください";}
 }
