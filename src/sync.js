@@ -53,6 +53,17 @@ async function request(
     const detail = await response.json().catch(() => ({}));
     error.code = detail.code;
     error.storageCode = detail.error;
+    if (path.startsWith("/auth/v1/")) {
+      const messages = {
+        otp_disabled: "このメールアドレスでの新規登録が許可されていません。管理者にお知らせください",
+        signup_disabled: "現在、新規登録を停止しています。管理者にお知らせください",
+        email_address_not_authorized: "このメールアドレスへの認証メール送信が許可されていません。管理者側のメール送信設定が必要です",
+        email_address_invalid: "メールアドレスの形式を確認してください",
+        over_email_send_rate_limit: "認証メールの送信上限に達しました。時間を置いてお試しください",
+        otp_expired: "確認コードが期限切れ、または一致しません。最新のメールのコードを確認してください",
+      };
+      if (messages[detail.code]) error.message = messages[detail.code];
+    }
     if (detail.code === "40001")
       error.message = "別の端末の変更と競合しています";
     throw error;
@@ -63,7 +74,7 @@ async function request(
 export async function sendOTP(email) {
   await request("/auth/v1/otp", {
     method: "POST",
-    body: { email, create_user: false },
+    body: { email: email.trim(), create_user: true },
   });
 }
 export async function verifyOTP(email, code, keep) {
