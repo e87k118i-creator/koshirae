@@ -343,6 +343,13 @@ export function validateBackup(value) {
       )
         throw Error("材料・工程の形式が不正です");
       if (k === "purchases") purchaseTotals(row);
+      if(k === 'recipes' && row.stepDetails != null) {
+        if(!Array.isArray(row.stepDetails) || row.stepDetails.length !== row.steps.length ||
+          row.stepDetails.some(detail=>!detail || typeof detail.id!=='string' || !/^[a-f0-9-]{36}$/i.test(detail.id) ||
+            !Array.isArray(detail.photoIds) || detail.photoIds.length>1 || detail.photoIds.some(id=>typeof id!=='string'||!/^[a-f0-9-]{36}$/i.test(id))) ||
+          new Set(row.stepDetails.map(detail=>detail.id)).size!==row.stepDetails.length)
+          throw Error('手順写真の形式が不正です');
+      }
     }
   }
   if (

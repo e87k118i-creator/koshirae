@@ -999,3 +999,5 @@ button.primary,
 .background-preview span[hidden] {
   display: none;
 }
+.step-photo { display:block; max-width:100%; width:360px; max-height:240px; object-fit:contain; margin:12px 0; border-radius:8px; }
+.step-editor-row { margin:12px 0; padding:16px; border:1px solid var(--line); border-radius:10px; }

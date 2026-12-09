@@ -52,6 +52,8 @@
 }
 .recipe-paper .paper-columns { display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 1.8fr); gap:28px; align-items:start; }
 .recipe-paper .paper-columns section { min-width:0; }
+.recipe-paper .paper-step-photo { margin:10px 0 6px; break-inside:avoid; }
+.recipe-paper .paper-step-photo img { width:100%; height:auto; max-height:38mm; object-fit:contain; background:none; border-radius:6px; }
 .recipe-paper .paper-columns table { width:max-content; max-width:100%; }
 .recipe-paper .paper-columns td,.recipe-paper .paper-columns th { text-align:left; }
 .recipe-paper .paper-columns td:last-child,.recipe-paper .paper-columns th:last-child { padding-left:12px; width:auto; text-align:left; }
