@@ -23,7 +23,7 @@ export function imagePdf(pages) {
 export function pdfFilename(title) {
   return (String(title||'こしらえレシピ').replace(/[\\/:*?"<>|\u0000-\u001f]/g,'_').slice(0,80)||'こしらえレシピ')+'.pdf';
 }
-export async function createRecipePdf(recipe, ingredients, {photoBlob, citation='', signal}={}) {
+export async function createRecipePdf(recipe, ingredients, {photoBlob, stepPhotoBlobs=[], citation='', signal}={}) {
   await document.fonts.ready;
   const W=1240,H=1754,M=104,RIGHT=W-M,BOTTOM=H-110,INK='#30392c',GREEN='#69764f';
   const pages=[]; let canvas, ctx, y, pageNumber=0;
@@ -81,25 +81,43 @@ export async function createRecipePdf(recipe, ingredients, {photoBlob, citation=
       const names=wrap(item.name,nameWidth,21),amounts=wrap(item.quantity,amountWidth,21);
       return Array.from({length:Math.max(names.length,amounts.length)},(_,i)=>({name:names[i]||'',quantity:amounts[i]||''}));
     });
-    const methodBlocks=(recipe.steps||[]).map((step,i)=>wrap(`${i+1}.　${step}`,rightWidth,22));
+    const stepImageWidth=150,stepImageHeight=120,stepImageGap=20;
+    const methodBlocks=(recipe.steps||[]).map((step,i)=>{
+      const blob=stepPhotoBlobs[i],offset=blob?stepImageWidth+stepImageGap:0;
+      const rows=wrap(`${i+1}.　${step}`,rightWidth-offset,22).map(text=>({text,height:32,offset}));
+      if(blob){
+        while(rows.length<4)rows.push({text:'',height:32,offset});
+        rows[0].blob=blob;
+      }
+      return rows;
+    });
     const leftState={block:0,line:0},rightState={block:0,line:0};
     const hasMore=(blocks,state)=>state.block<blocks.length;
     const columnHeading=(label,x,width,top)=>{
       font(27,true);ctx.fillStyle=GREEN;ctx.fillText(label,x,top);
       ctx.strokeStyle='#cdd1bd';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(x,top+40);ctx.lineTo(x+width,top+40);ctx.stroke();
     };
-    function drawColumn(blocks,state,x,top,isMaterial){
+    async function drawColumn(blocks,state,x,top,isMaterial){
       let cursor=top;
       while(hasMore(blocks,state)){
-        check();const block=blocks[state.block],remaining=(block.length-state.line)*32+12;
+        check();const block=blocks[state.block],remaining=block.slice(state.line).reduce((sum,row)=>sum+(row.height||32),12);
         // Keep ordinary rows/steps together; split a genuinely page-long block safely.
         const fullPageCapacity=BOTTOM-(191+20+(isMaterial?87:62));
         if(state.line===0 && remaining<=fullPageCapacity && cursor+remaining>BOTTOM)break;
-        while(state.line<block.length && cursor+32<=BOTTOM){
+        while(state.line<block.length && cursor+(block[state.line].blob?128:(block[state.line].height||32))<=BOTTOM){
+          const row=block[state.line];
           font(isMaterial?21:22);
-          if(isMaterial){ctx.fillText(block[state.line].name,x,cursor);ctx.fillText(block[state.line].quantity,amountX,cursor);}
-          else ctx.fillText(block[state.line],x,cursor);
-          state.line++;cursor+=32;
+          if(isMaterial){ctx.fillText(row.name,x,cursor);ctx.fillText(row.quantity,amountX,cursor);}
+          else if(row.blob){
+            const url=URL.createObjectURL(row.blob),image=new Image();
+            try {
+              image.src=url;await image.decode();check();
+              const scale=Math.min(stepImageWidth/image.naturalWidth,stepImageHeight/image.naturalHeight);
+              ctx.drawImage(image,x,cursor+4,image.naturalWidth*scale,image.naturalHeight*scale);
+              font(22);ctx.fillText(row.text,x+row.offset,cursor);
+            } finally {URL.revokeObjectURL(url);image.src='';}
+          } else ctx.fillText(row.text,x+(row.offset||0),cursor);
+          state.line++;cursor+=row.height||32;
         }
         if(state.line<block.length)break;
         if(isMaterial){ctx.strokeStyle='#d8dacb';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(x,cursor+2);ctx.lineTo(x+leftWidth,cursor+2);ctx.stroke();}
@@ -113,8 +131,8 @@ export async function createRecipePdf(recipe, ingredients, {photoBlob, citation=
       const showLeft=firstColumns||hasMore(materialBlocks,leftState),showRight=firstColumns||hasMore(methodBlocks,rightState);
       if(showLeft){columnHeading(firstColumns?'01　材料':'01　材料（続き）',M,leftWidth,top);font(15);ctx.fillStyle=GREEN;ctx.fillText('材料',M,top+58);ctx.fillText('分量',amountX,top+58);}
       if(showRight)columnHeading(firstColumns?'02　作り方':'02　作り方（続き）',rightX,rightWidth,top);
-      const leftEnd=showLeft?drawColumn(materialBlocks,leftState,M,top+87,true):top;
-      const rightEnd=showRight?drawColumn(methodBlocks,rightState,rightX,top+62,false):top;
+      const leftEnd=showLeft?await drawColumn(materialBlocks,leftState,M,top+87,true):top;
+      const rightEnd=showRight?await drawColumn(methodBlocks,rightState,rightX,top+62,false):top;
       y=Math.max(leftEnd,rightEnd);firstColumns=false;
       if(hasMore(materialBlocks,leftState)||hasMore(methodBlocks,rightState))await page();
     }
