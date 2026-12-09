@@ -3,6 +3,7 @@ import * as S from "./store.js";
 import * as Cloud from "./sync.js";
 import * as AI from "./ai.js";
 import { prepareAttachments } from "./video.js";
+import { recipePaper } from "./recipe-print.js";
 const $ = (s, root = document) => root.querySelector(s);
 const esc = (s) =>
   String(s ?? "").replace(
@@ -777,6 +778,27 @@ function recipeEditor(record = {}, source = null) {
     },
   );
 }
+async function recipePrint(recipe) {
+  if (!recipe) throw Error("レシピが見つかりません");
+  const snapshot = structuredClone(recipe), ingredients = structuredClone(data.ingredients);
+  const citation = find("sources", recipe.sourceId)?.citation || "";
+  dialog("PDF・印刷", '<p>料理帖を整えています…</p>', null);
+  const form = $("#editor");
+  const photo = snapshot.photoIds?.[0] ? await media(snapshot.photoIds[0]) : null;
+  if (!form.isConnected || !$("#dialog").open) return;
+  form.innerHTML = `<p class="notice">保存済みの基準分量で、代表写真・材料・手順・覚書・出典を出力します。画面で変更した調理分量や仕入れ価格は含みません。</p><p>「PDFを保存・印刷」を押すと端末の印刷画面が開きます。iPhone・iPadはプレビューを拡大して共有 →「ファイルに保存」。パソコンは出力先で「PDFに保存」を選べます。用紙はA4、ヘッダー・フッターはオフがおすすめです。</p>${snapshot.photoIds?.length && !photo ? '<p class="notice warning">代表写真を取得できませんでした。写真なしで出力します。写真を含める場合は同期後に開き直してください。</p>' : ''}<button type="button" class="primary" id="recipe-print-button" disabled>写真と文字を準備中…</button><p class="error" role="alert"></p>${recipePaper(snapshot, ingredients, {photoUrl:photo?.url, citation})}`;
+  const printButton = $("#recipe-print-button", form);
+  try {
+    await Promise.all([document.fonts.ready, ...[...form.querySelectorAll('.recipe-paper img')].map(img => img.decode())]);
+    if (!form.isConnected) return;
+    printButton.disabled = false; printButton.textContent = "PDFを保存・印刷";
+    printButton.addEventListener("click", () => {
+      const title = document.title; document.title = snapshot.title + " — こしらえ";
+      window.addEventListener("afterprint", () => {document.title = title;}, {once:true});
+      window.print();
+    });
+  } catch {$(".error", form).textContent = "写真の準備ができませんでした。通信状態を確認して開き直してください";}
+}
 function recipeDetail(recipe) {
   const scale =
     (cookOptions.portions || recipe.yieldAmount) / recipe.yieldAmount;
@@ -794,7 +816,7 @@ function recipeDetail(recipe) {
   };
   const cost = D.recipeCost(data, r, options),
     nut = D.nutrition(data, r, options);
-  return `<div class="${cooking ? "cooking" : ""}">${button("← 料理帖に戻る", "recipe-back", "", "secondary")}<div class="page-head"><div><p class="eyebrow">${esc(recipe.category)} ${recipe.originalId ? "· 自分用改良版" : ""}</p><h1>${esc(recipe.title)}</h1><p>${recipe.minutes ? esc(recipe.minutes) + "分 · " : ""}${esc(recipe.note || "")}</p></div><div>${button("編集", "recipe-edit", recipe.id, "secondary")}${button("複製して改良", "recipe-copy", recipe.id, "secondary")}</div></div>${recipe.photoIds?.length ? `<img class="detail-cover" data-media="${esc(recipe.photoIds[0])}" alt="${esc(recipe.title)}">` : ""}<div class="grid"><section class="panel"><h2>${cooking ? "調理する分量" : "分量と概算原価"}</h2><div class="fields">${field("分量 " + recipe.yieldUnit, "portions", cookOptions.portions || recipe.yieldAmount, "number", 'data-cook="portions" min="0.0001" step="any"')}${recipe.onigiri ? field("炊飯後のご飯 g（個数と独立）", "riceGrams", options.riceGrams, "number", 'data-cook="riceGrams" min="0.0001" step="any"') : ""}${field("調理日（この日までの価格を参照）", "asOf", options.asOf, "date", 'data-cook="asOf"')}${select(
+  return `<div class="${cooking ? "cooking" : ""}">${button("← 料理帖に戻る", "recipe-back", "", "secondary")}<div class="page-head"><div><p class="eyebrow">${esc(recipe.category)} ${recipe.originalId ? "· 自分用改良版" : ""}</p><h1>${esc(recipe.title)}</h1><p>${recipe.minutes ? esc(recipe.minutes) + "分 · " : ""}${esc(recipe.note || "")}</p></div><div>${button("PDF・印刷", "recipe-print", recipe.id, "secondary")}${button("編集", "recipe-edit", recipe.id, "secondary")}${button("複製して改良", "recipe-copy", recipe.id, "secondary")}</div></div>${recipe.photoIds?.length ? `<img class="detail-cover" data-media="${esc(recipe.photoIds[0])}" alt="${esc(recipe.title)}">` : ""}<div class="grid"><section class="panel"><h2>${cooking ? "調理する分量" : "分量と概算原価"}</h2><div class="fields">${field("分量 " + recipe.yieldUnit, "portions", cookOptions.portions || recipe.yieldAmount, "number", 'data-cook="portions" min="0.0001" step="any"')}${recipe.onigiri ? field("炊飯後のご飯 g（個数と独立）", "riceGrams", options.riceGrams, "number", 'data-cook="riceGrams" min="0.0001" step="any"') : ""}${field("調理日（この日までの価格を参照）", "asOf", options.asOf, "date", 'data-cook="asOf"')}${select(
     "原価の選び方",
     "strategy",
     [
@@ -1753,6 +1775,7 @@ document.addEventListener("click", async (event) => {
       render();
       return;
     }
+    if (a === "recipe-print") return recipePrint(find("recipes", id));
     if (a === "cook-save") return cookSave(find("recipes", id));
     if (a === "manual-price") {
       cookOptions.manual = {

@@ -7,6 +7,7 @@ for (const name of [
   "index.html",
   "update.html",
   "styles.css",
+  "recipe-print.css",
   "manifest.webmanifest",
   "src",
   "public",

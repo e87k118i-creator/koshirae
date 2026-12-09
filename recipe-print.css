@@ -1,0 +1,44 @@
+.recipe-paper { box-sizing:border-box; padding:28px; background:#fffef9; color:#30392c; font-family:'Hiragino Mincho ProN','Yu Mincho',serif; font-size:14px; line-height:1.7; text-shadow:none; overflow-wrap:anywhere; }
+.recipe-paper * { box-sizing:border-box; text-shadow:none; box-shadow:none; }
+.recipe-paper .paper-brand { display:flex; justify-content:space-between; gap:12px; align-items:baseline; border-bottom:2px solid #727b50; padding-bottom:10px; }
+.recipe-paper .paper-brand span { font-size:23px; letter-spacing:.2em; }
+.recipe-paper .paper-brand small { font:10px/1.5 sans-serif; letter-spacing:.1em; color:#66705b; }
+.recipe-paper .paper-category { margin:22px 0 5px; font-size:11px; letter-spacing:.14em; color:#6b744e; }
+.recipe-paper h1 { margin:0 0 10px; font-size:29px; line-height:1.4; font-weight:600; }
+.recipe-paper .paper-meta { font-size:12px; margin:0 0 20px; color:#556049; }
+.recipe-paper figure { margin:0 0 20px; text-align:center; }
+.recipe-paper figure img { display:block; width:100%; height:210px; object-fit:contain; border-radius:10px; background:#f1f1e8; }
+.recipe-paper h2 { margin:22px 0 10px; padding:0 0 6px; border-bottom:1px solid #cdd1bd; font-size:18px; font-weight:600; break-after:avoid; }
+.recipe-paper h2 small { font:10px/1.5 sans-serif; letter-spacing:.12em; color:#717b50; margin-right:8px; }
+.recipe-paper table { width:100%; border-collapse:collapse; font-size:13px; }
+.recipe-paper th { font-size:10px; color:#687355; font-weight:400; text-align:left; }
+.recipe-paper th:last-child,.recipe-paper td:last-child { text-align:right; width:30%; padding-left:15px; }
+.recipe-paper td { padding:5px 0; border-bottom:1px dotted #d8dacb; vertical-align:top; }
+.recipe-paper tr { break-inside:avoid; }
+.recipe-paper ol { margin:0; padding-left:1.8em; }
+.recipe-paper li { padding:0 0 10px 7px; white-space:pre-wrap; break-inside:avoid; }
+.recipe-paper li::marker { color:#707b4d; font-weight:bold; }
+.recipe-paper .paper-note p { white-space:pre-wrap; margin:0; }
+.recipe-paper .paper-source { border-top:1px solid #cdd1bd; margin-top:22px; padding-top:10px; font:10px/1.6 sans-serif; color:#656c5d; }
+.recipe-paper .paper-source p { margin:4px 0; white-space:pre-wrap; }
+.recipe-paper .paper-source a { color:inherit; text-decoration:none; }
+.recipe-paper .paper-end { margin:22px 0 0; text-align:center; color:#747b66; font-size:10px; letter-spacing:.16em; }
+@page { size:A4; margin:16mm 18mm; }
+@media print {
+  html,body { display:block!important; margin:0!important; padding:0!important; width:auto!important; height:auto!important; min-height:0!important; overflow:visible!important; background:white!important; }
+  body:has(.recipe-paper)>:not(#dialog) { display:none!important; }
+  body:has(.recipe-paper)::before,body:has(.recipe-paper)::after { display:none!important; }
+  body:has(.recipe-paper) #dialog { display:block!important; position:static!important; inset:auto!important; width:100%!important; max-width:none!important; height:auto!important; max-height:none!important; margin:0!important; padding:0!important; border:0!important; border-radius:0!important; overflow:visible!important; box-shadow:none!important; background:white!important; }
+  body:has(.recipe-paper) #dialog::backdrop { display:none!important; }
+  body:has(.recipe-paper) #dialog-content,body:has(.recipe-paper) #editor { display:block!important; margin:0!important; padding:0!important; overflow:visible!important; }
+  body:has(.recipe-paper) #dialog-content>.dialog-head,body:has(.recipe-paper) #editor>:not(.recipe-paper) { display:none!important; }
+  .recipe-paper { margin:0; padding:0; font-size:10.5pt; background:white; color:#30392c; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+  .recipe-paper h1 { font-size:23pt; }
+  .recipe-paper figure img { height:46mm; }
+  .recipe-paper .paper-end { display:none; }
+  .recipe-paper .paper-source { break-inside:avoid; }
+  .recipe-paper h2 { margin-top:5mm; }
+  .recipe-paper table { font-size:10pt; }
+  .recipe-paper .paper-category { margin-top:5mm; }
+  .recipe-paper thead { display:table-header-group; }
+}
