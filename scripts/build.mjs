@@ -5,6 +5,7 @@ const out = args.includes("--preview") ? "dist/preview" : "dist";
 await mkdir(out, { recursive: true });
 for (const name of [
   "index.html",
+  "update.html",
   "styles.css",
   "manifest.webmanifest",
   "src",
