@@ -184,7 +184,7 @@ export function geminiRequest(input) {
   for (const f of input.files) {
     parts.push({ type: "text", text: "資料ファイル: " + f.name });
     parts.push({
-      type: f.type === "application/pdf" ? "document" : "image",
+      type: f.type === "application/pdf" ? "document" : f.type === "video/mp4" ? "video" : "image",
       mime_type: f.type,
       data: f.data,
     });
