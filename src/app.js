@@ -4,6 +4,7 @@ import * as Cloud from "./sync.js";
 import * as AI from "./ai.js";
 import { prepareAttachments } from "./video.js";
 import { recipePaper } from "./recipe-print.js";
+import { createRecipePdf } from "./recipe-pdf.js";
 const $ = (s, root = document) => root.querySelector(s);
 const esc = (s) =>
   String(s ?? "").replace(
@@ -786,16 +787,37 @@ async function recipePrint(recipe) {
   const form = $("#editor");
   const photo = snapshot.photoIds?.[0] ? await media(snapshot.photoIds[0]) : null;
   if (!form.isConnected || !$("#dialog").open) return;
-  form.innerHTML = `<p class="notice">保存済みの基準分量で、代表写真・材料・手順・覚書・出典を出力します。画面で変更した調理分量や仕入れ価格は含みません。</p><p>「PDF・印刷画面を開く」で専用画面へ移動し、そこで「PDF保存・印刷」を押してください。iPhone・iPadはプレビューを拡大して共有 →「ファイルに保存」。パソコンは出力先で「PDFに保存」を選べます。用紙はA4、ヘッダー・フッターはオフがおすすめです。</p>${snapshot.photoIds?.length && !photo ? '<p class="notice warning">代表写真を取得できませんでした。写真なしで出力します。写真を含める場合は同期後に開き直してください。</p>' : ''}<button type="button" class="primary" id="recipe-print-button" disabled>写真と文字を準備中…</button><p class="error" role="alert"></p>${recipePaper(snapshot, ingredients, {photoUrl:photo?.url, citation})}`;
+  form.innerHTML = `<p class="notice">保存済みの基準分量で、代表写真・材料・手順・覚書・出典を出力します。画面で変更した調理分量や仕入れ価格は含みません。</p><p>PDFを端末内で作成します。「PDFを保存・共有」で「ファイルに保存」や送信先を選んでください。iPhone・iPadの「印刷」は、開いた共有画面で「プリント」を選びます。共有非対応のブラウザではPDFをダウンロードできます。</p>${snapshot.photoIds?.length && !photo ? '<p class="notice warning">代表写真を取得できませんでした。写真なしで出力します。写真を含める場合は同期後に開き直してください。</p>' : ''}<button type="button" class="primary" id="recipe-print-button" disabled>写真と文字を準備中…</button><p class="error" role="alert"></p>${recipePaper(snapshot, ingredients, {photoUrl:photo?.url, citation})}`;
   const printButton = $("#recipe-print-button", form);
+  const shareButton = document.createElement('button');
+  shareButton.type='button';shareButton.className='primary';shareButton.disabled=true;shareButton.textContent='PDFを作成中…';
+  printButton.before(shareButton);
+  const downloadLink=document.createElement('a');downloadLink.textContent='PDFをダウンロード';downloadLink.hidden=true;printButton.after(downloadLink);
+  const controller=new AbortController();let pdfUrl;
+  $('#dialog').addEventListener('close',()=>{controller.abort();if(pdfUrl)URL.revokeObjectURL(pdfUrl);},{once:true});
   try {
     await Promise.all([document.fonts.ready, ...[...form.querySelectorAll('.recipe-paper img')].map(img => img.decode())]);
     const photoData = photo ? await new Promise((resolve, reject) => {
       const reader = new FileReader(); reader.onload = () => resolve(reader.result); reader.onerror = reject; reader.readAsDataURL(photo.blob);
     }) : '';
+    const pdfFile = await createRecipePdf(snapshot, ingredients, {photoBlob:photo?.blob,citation,signal:controller.signal});
     if (!form.isConnected) return;
-    printButton.disabled = false; printButton.textContent = "PDF・印刷画面を開く";
+    if(controller.signal.aborted)return;
+    pdfUrl=URL.createObjectURL(pdfFile);downloadLink.href=pdfUrl;downloadLink.download=pdfFile.name;downloadLink.hidden=false;
+    const canShare = () => Boolean(navigator.share && navigator.canShare?.({files:[pdfFile]}));
+    const share = purpose => {
+      $('.error',form).textContent=purpose==='print'?'共有画面で「プリント」を選んでください。':'共有画面で「ファイルに保存」や送信先を選んでください。';
+      // The PDF is already prepared: call the native sheet directly within the tap gesture.
+      navigator.share({files:[pdfFile],title:snapshot.title}).catch(error=>{
+        if(error.name==='AbortError')$('.error',form).textContent='共有をキャンセルしました。PDFはもう一度保存できます。';
+        else $('.error',form).textContent='共有画面を開けませんでした。「PDFをダウンロード」から保存してください。';
+      });
+    };
+    shareButton.disabled=false;shareButton.textContent='PDFを保存・共有';
+    shareButton.addEventListener('click',()=>{if(canShare())share('save');else downloadLink.click();});
+    printButton.disabled = false; printButton.textContent = "印刷";
     printButton.addEventListener("click", () => {
+      if(canShare()){share('print');return;}
       const token = crypto.randomUUID(); let popup, timer;
       const cleanup = () => {clearTimeout(timer); window.removeEventListener('message', receive);};
       const receive = event => {
@@ -814,7 +836,7 @@ async function recipePrint(recipe) {
       $('.error', form).textContent='別画面を開きました。そちらの「PDF保存・印刷」を押してください。';
       timer=setTimeout(cleanup,45000);
     });
-  } catch {$(".error", form).textContent = "写真の準備ができませんでした。通信状態を確認して開き直してください";}
+  } catch(error) {if(!controller.signal.aborted)$(".error", form).textContent = "PDFを作成できませんでした。"+(error.message||"写真の同期状態を確認して開き直してください");}
 }
 function recipeDetail(recipe) {
   const scale =
