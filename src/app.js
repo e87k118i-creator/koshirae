@@ -502,7 +502,7 @@ function shopping() {
 function manage() {
   return (
     heading("管理", "料理帖を、あなたらしく整える。") +
-    `<section class="panel"><div class="panel-head"><h2>レシピを取り込む</h2><small>資料から、料理帖へ</small></div><p class="subtle">動画・Webの出典、写真・複数ページ・PDFを保存し、元資料と照合して手入力できます。ログイン後はGemini無料枠でAI抽出し、内容を確認・修正して登録できます。</p><div class="toolbar">${["動画URL", "Webサイト", "画像・写真", "PDF"].map((t) => button("＋ " + t, "source-new", t, "secondary")).join("")}</div>${live(
+    `<section class="panel"><div class="panel-head"><h2>レシピを取り込む</h2><small>資料から、料理帖へ</small></div><p class="subtle">動画・Webの出典、写真・複数ページ・PDFを保存し、元資料と照合して手入力できます。ログイン後はGemini無料枠でAI抽出し、内容を確認・修正して登録できます。Instagram・Facebookは「＋ 動画URL」から公開投稿のURLを指定できます。取得制限のある投稿は、説明文の貼り付けや画像添付が必要です。</p><div class="toolbar">${["動画URL", "Webサイト", "画像・写真", "PDF"].map((t) => button("＋ " + t, "source-new", t, "secondary")).join("")}</div>${live(
       "sources",
     )
       .map(
