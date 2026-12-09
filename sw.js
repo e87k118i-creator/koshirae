@@ -12,6 +12,7 @@ const FILES = [
   "./public/icon-notebook-512.png",
   "./src/app.js",
   "./src/ai.js",
+  "./src/video.js",
   "./src/domain.js",
   "./src/store.js",
   "./src/sync.js",
