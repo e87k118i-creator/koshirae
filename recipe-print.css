@@ -1,3 +1,9 @@
+.print-page {margin:0; background:#eeefe5; color:#30392c; font:15px/1.7 sans-serif;}
+.print-controls {max-width:760px; margin:20px auto; padding:20px;}
+.print-controls h1 {font-size:22px;}
+.print-controls button {padding:14px 22px; border:0; border-radius:8px; background:#52684e; color:white; font-size:16px;}
+.print-controls button:disabled {opacity:.5;}
+.print-page #print-content {max-width:794px; margin:0 auto 30px;}
 .recipe-paper { box-sizing:border-box; padding:28px; background:#fffef9; color:#30392c; font-family:'Hiragino Mincho ProN','Yu Mincho',serif; font-size:14px; line-height:1.7; text-shadow:none; overflow-wrap:anywhere; }
 .recipe-paper * { box-sizing:border-box; text-shadow:none; box-shadow:none; }
 .recipe-paper .paper-brand { display:flex; justify-content:space-between; gap:12px; align-items:baseline; border-bottom:2px solid #727b50; padding-bottom:10px; }
@@ -26,7 +32,9 @@
 @page { size:A4; margin:16mm 18mm; }
 @media print {
   html,body { display:block!important; margin:0!important; padding:0!important; width:auto!important; height:auto!important; min-height:0!important; overflow:visible!important; background:white!important; }
-  body:has(.recipe-paper)>:not(#dialog) { display:none!important; }
+  body.print-page .print-controls { display:none!important; }
+  body.print-page #print-content { display:block!important; max-width:none; margin:0; }
+  body:not(.print-page):has(.recipe-paper)>:not(#dialog) { display:none!important; }
   body:has(.recipe-paper)::before,body:has(.recipe-paper)::after { display:none!important; }
   body:has(.recipe-paper) #dialog { display:block!important; position:static!important; inset:auto!important; width:100%!important; max-width:none!important; height:auto!important; max-height:none!important; margin:0!important; padding:0!important; border:0!important; border-radius:0!important; overflow:visible!important; box-shadow:none!important; background:white!important; }
   body:has(.recipe-paper) #dialog::backdrop { display:none!important; }

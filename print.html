@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; object-src 'none'; base-uri 'self'">
+  <title>こしらえ / PDF・印刷</title>
+  <link rel="stylesheet" href="./recipe-print.css">
+</head>
+<body class="print-page">
+  <nav class="print-controls" aria-label="出力操作">
+    <h1>料理帖をPDFに保存・印刷</h1>
+    <p id="print-status" role="status">レシピを受け取っています…</p>
+    <button id="native-print" type="button" disabled>PDF保存・印刷</button>
+    <p>iPhone・iPad：印刷画面の用紙プレビューを2本指で広げ、共有 →「ファイルに保存」。プリンターは不要です。</p>
+    <p>印刷画面が開かない場合は、Safariの共有ボタンから「プリント」を選んでください。A4・ヘッダーとフッターをオフにすると料理帖だけを出力できます。</p>
+  </nav>
+  <main id="print-content"></main>
+  <script type="module" src="./src/print-page.js"></script>
+</body>
+</html>
