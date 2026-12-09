@@ -2,6 +2,14 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import * as D from "../src/domain.js";
 import { syncDecision, referencedMedia } from "../src/sync-core.js";
+test('step attachments round trip in backups and remain discoverable for synchronization',()=>{
+ const data=D.emptyData(), photo=D.id();
+ data.recipes.push({id:D.id(),title:'Test',yieldAmount:1,lines:[],steps:['First','Second'],stepDetails:[{id:D.id(),photoIds:[photo]},{id:D.id(),photoIds:[]}]});
+ assert.deepEqual(D.validateBackup(data).recipes[0].stepDetails,data.recipes[0].stepDetails);
+ assert.ok(referencedMedia(data).includes(photo));
+ const invalid=structuredClone(data);invalid.recipes[0].stepDetails.pop();assert.throws(()=>D.validateBackup(invalid));
+ const legacy=structuredClone(data);delete legacy.recipes[0].stepDetails;assert.doesNotThrow(()=>D.validateBackup(legacy));
+});
 const purchase = (overrides = {}) => ({
   id: "p",
   ingredientId: "f",

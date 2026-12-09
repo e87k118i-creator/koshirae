@@ -721,6 +721,12 @@ function materialRow(line = {}) {
     line.ingredientId,
   )}</select><input name="lineAmount" type="number" min="0" step="any" value="${esc(line.amount)}" placeholder="不明は空欄" aria-label="材料の分量"><select name="lineUnit" aria-label="材料の単位">${opt(data.taxonomy.units, line.unit || "g")}</select>${button("×", "material-remove", "", "icon-button")}</div><div class="inline-options">${check("原価から除外", "excludeCost", line.excludeCost)}${check("ご飯量と連動（おにぎり）", "independentRice", line.independentRice)}</div></div>`;
 }
+function stepEditorRow(text='', detail={}) {
+  return `<fieldset class="step-editor-row" data-step-id="${esc(detail.id||D.id())}"><legend class="step-number">手順</legend><label class="field">説明<textarea name="stepText" rows="3" required>${esc(text)}</textarea></label><label class="field">この手順の写真（1枚・任意）<input type="file" name="stepPhoto" accept="image/jpeg,image/png,image/webp"></label>${detail.photoIds?.[0]?`<img class="step-photo" data-media="${esc(detail.photoIds[0])}" alt="この手順の写真">${check('この写真を外す','removeStepPhoto')}`:''}<div class="toolbar">${button('↑','step-up','','secondary')}${button('↓','step-down','','secondary')}${button('手順を削除','step-remove','','secondary')}</div></fieldset>`;
+}
+function numberSteps() {
+  document.querySelectorAll('#recipe-steps .step-editor-row').forEach((row,index)=>{$('.step-number',row).textContent=`手順 ${index+1}`;});
+}
 function recipeEditor(record = {}, source = null) {
   if (!live("ingredients").length) {
     toast("材料を選べるよう、先に食材を1つ登録してください");
@@ -728,7 +734,7 @@ function recipeEditor(record = {}, source = null) {
   }
   dialog(
     record.id ? "レシピを編集" : "レシピを書く",
-    `<div class="fields">${field("料理名", "title", record.title || source?.title, "text", 'required maxlength="150"')}${select("分類", "category", data.taxonomy.categories, record.category)}${field("基準の分量", "yieldAmount", record.yieldAmount || 3, "number", 'min="0.0001" step="any" required')}${select("基準の単位", "yieldUnit", ["人分", "g", "ml", "個"], record.yieldUnit || "個")}${field("調理時間（分・換算対象外）", "minutes", record.minutes, "number", 'min="0" step="any"')}${field("タグ（カンマ区切り）", "tags", (record.tags || []).join(","))}${check("おにぎりレシピ", "onigiri", record.onigiri)}${field("炊飯後のご飯 g（おにぎり基準）", "riceGrams", record.riceGrams || 600, "number", 'min="0.0001" step="any"')}<div class="wide"><h3>材料・分量</h3><p class="subtle">おにぎりの米・ラップは「原価から除外」にチェック。米の栄養は計算に含みます。</p><div id="materials">${(record.lines?.length ? record.lines : [{}]).map(materialRow).join("")}</div>${button("＋ 材料を追加", "material-add", "", "secondary")}</div>${area("調理手順（1行につき1工程）", "steps", (record.steps || []).join("\n"))}${area("覚書・工夫", "note", record.note)}${field("出典URL（任意）", "sourceUrl", record.sourceUrl || source?.url, "url")}${photoEditor(record)}</div>${record.id ? button("このレシピを削除", "delete-recipes", record.id, "danger") : ""}`,
+    `<div class="fields">${field("料理名", "title", record.title || source?.title, "text", 'required maxlength="150"')}${select("分類", "category", data.taxonomy.categories, record.category)}${field("基準の分量", "yieldAmount", record.yieldAmount || 3, "number", 'min="0.0001" step="any" required')}${select("基準の単位", "yieldUnit", ["人分", "g", "ml", "個"], record.yieldUnit || "個")}${field("調理時間（分・換算対象外）", "minutes", record.minutes, "number", 'min="0" step="any"')}${field("タグ（カンマ区切り）", "tags", (record.tags || []).join(","))}${check("おにぎりレシピ", "onigiri", record.onigiri)}${field("炊飯後のご飯 g（おにぎり基準）", "riceGrams", record.riceGrams || 600, "number", 'min="0.0001" step="any"')}<div class="wide"><h3>材料・分量</h3><p class="subtle">おにぎりの米・ラップは「原価から除外」にチェック。米の栄養は計算に含みます。</p><div id="materials">${(record.lines?.length ? record.lines : [{}]).map(materialRow).join("")}</div>${button("＋ 材料を追加", "material-add", "", "secondary")}</div><div class="wide"><h3>調理手順・手順写真</h3><p class="subtle">写真は各手順に1枚。並べ替えると写真も一緒に移動します。</p><div id="recipe-steps">${(record.steps?.length ? record.steps : [""]).map((text,index)=>stepEditorRow(text,record.stepDetails?.[index])).join("")}</div>${button("＋ 手順を追加", "step-add", "", "secondary")}</div>${area("覚書・工夫", "note", record.note)}${field("出典URL（任意）", "sourceUrl", record.sourceUrl || source?.url, "url")}${photoEditor(record)}</div>${record.id ? button("このレシピを削除", "delete-recipes", record.id, "danger") : ""}`,
     async (f, form) => {
       const lines = [...form.querySelectorAll(".material-row")].map((row) => ({
         ingredientId: $("[name=lineIngredient]", row).value,
@@ -738,12 +744,17 @@ function recipeEditor(record = {}, source = null) {
         independentRice: $("[name=independentRice]", row).checked,
       }));
       if (!lines.length) throw Error("材料を1つ以上追加してください");
-      const steps = f
-        .get("steps")
-        .split("\n")
-        .map((s) => s.trim())
-        .filter(Boolean);
+      const stepRows=[...form.querySelectorAll('.step-editor-row')];
+      const steps = stepRows.map(row=>$('[name=stepText]',row).value.trim());
       if (!steps.length) throw Error("調理手順を入力してください");
+      if(steps.some(step=>!step)) throw Error('空の手順は説明を入力するか、削除してください');
+      const stepDetails=[];
+      for(const row of stepRows){
+        const prior=record.stepDetails?.find(detail=>detail.id===row.dataset.stepId);
+        const file=$('[name=stepPhoto]',row).files[0];
+        const photoIds=file?await S.addFiles([file]):$('[name=removeStepPhoto]',row)?.checked?[]:prior?.photoIds||[];
+        stepDetails.push({id:row.dataset.stepId,photoIds});
+      }
       const recipe = {
         ...record,
         id: record.id || D.id(),
@@ -761,6 +772,7 @@ function recipeEditor(record = {}, source = null) {
         riceGrams: D.number(f.get("riceGrams"), { positive: true }),
         lines,
         steps,
+        stepDetails,
         note: f.get("note"),
         sourceUrl: f.get("sourceUrl"),
         sourceId: source?.id || record.sourceId,
@@ -778,6 +790,7 @@ function recipeEditor(record = {}, source = null) {
       } else await upsert("recipes", recipe);
     },
   );
+  numberSteps();
 }
 async function recipePrint(recipe) {
   if (!recipe) throw Error("レシピが見つかりません");
@@ -786,9 +799,13 @@ async function recipePrint(recipe) {
   dialog("PDF・印刷", '<p>料理帖を整えています…</p>', null);
   const form = $("#editor");
   const photo = snapshot.photoIds?.[0] ? await media(snapshot.photoIds[0]) : null;
+  const stepPhotos = [];
+  for (const detail of snapshot.stepDetails || []) stepPhotos.push(detail.photoIds?.[0] ? await media(detail.photoIds[0]) : null);
   if (!form.isConnected || !$("#dialog").open) return;
-  form.innerHTML = `<p class="notice">保存済みの基準分量で、代表写真・材料・手順・覚書・出典を出力します。画面で変更した調理分量や仕入れ価格は含みません。</p><p>PDFを端末内で作成します。「PDFを保存・共有」で「ファイルに保存」や送信先を選んでください。iPhone・iPadの「印刷」は、開いた共有画面で「プリント」を選びます。共有非対応のブラウザではPDFをダウンロードできます。</p>${snapshot.photoIds?.length && !photo ? '<p class="notice warning">代表写真を取得できませんでした。写真なしで出力します。写真を含める場合は同期後に開き直してください。</p>' : ''}<button type="button" class="primary" id="recipe-print-button" disabled>写真と文字を準備中…</button><p class="error" role="alert"></p>${recipePaper(snapshot, ingredients, {photoUrl:photo?.url, citation})}`;
+  form.innerHTML = `<p class="notice">保存済みの基準分量で、代表写真・材料・手順・覚書・出典を出力します。画面で変更した調理分量や仕入れ価格は含みません。</p><p>PDFを端末内で作成します。「PDFを保存・共有」で「ファイルに保存」や送信先を選んでください。iPhone・iPadの「印刷」は、開いた共有画面で「プリント」を選びます。共有非対応のブラウザではPDFをダウンロードできます。</p>${snapshot.photoIds?.length && !photo ? '<p class="notice warning">代表写真を取得できませんでした。写真なしで出力します。写真を含める場合は同期後に開き直してください。</p>' : ''}<button type="button" class="primary" id="recipe-print-button" disabled>写真と文字を準備中…</button><p class="error" role="alert"></p>${recipePaper(snapshot, ingredients, {photoUrl:photo?.url, citation, stepPhotoUrls:stepPhotos.map(photo=>photo?.url || '')})}`;
   const printButton = $("#recipe-print-button", form);
+  const missing = (snapshot.stepDetails || []).filter((detail,index)=>detail.photoIds?.length && !stepPhotos[index]).length;
+  if(missing) printButton.insertAdjacentHTML('beforebegin', `<p class="notice warning">手順写真${missing}枚を取得できませんでした。写真を含める場合は同期後に開き直してください。</p>`);
   const shareButton = document.createElement('button');
   shareButton.type='button';shareButton.className='primary';shareButton.disabled=true;shareButton.textContent='PDFを作成中…';
   printButton.before(shareButton);
@@ -800,7 +817,10 @@ async function recipePrint(recipe) {
     const photoData = photo ? await new Promise((resolve, reject) => {
       const reader = new FileReader(); reader.onload = () => resolve(reader.result); reader.onerror = reject; reader.readAsDataURL(photo.blob);
     }) : '';
-    const pdfFile = await createRecipePdf(snapshot, ingredients, {photoBlob:photo?.blob,citation,signal:controller.signal});
+    const stepPhotoData = await Promise.all(stepPhotos.map(photo=>photo ? new Promise((resolve,reject)=>{
+      const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=reject;reader.readAsDataURL(photo.blob);
+    }) : ''));
+    const pdfFile = await createRecipePdf(snapshot, ingredients, {photoBlob:photo?.blob,stepPhotoBlobs:stepPhotos.map(photo=>photo?.blob),citation,signal:controller.signal});
     if (!form.isConnected) return;
     if(controller.signal.aborted)return;
     pdfUrl=URL.createObjectURL(pdfFile);downloadLink.href=pdfUrl;downloadLink.download=pdfFile.name;downloadLink.hidden=false;
@@ -827,7 +847,7 @@ async function recipePrint(recipe) {
           const output = Object.fromEntries(fields.map(key => [key,snapshot[key]]));
           popup.postMessage({type:'koshirae-print-data', token, recipe:output,
             ingredients:ingredients.filter(i=>snapshot.lines.some(line=>line.ingredientId===i.id)).map(i=>({id:i.id,name:i.name})),
-            options:{photoUrl:photoData,citation}}, location.origin);
+            options:{photoUrl:photoData,stepPhotoUrls:stepPhotoData,citation}}, location.origin);
         } else if(event.data.type === 'koshirae-print-received') cleanup();
       };
       window.addEventListener('message', receive);
@@ -865,7 +885,7 @@ function recipeDetail(recipe) {
     ],
     options.strategy,
     'data-cook="strategy"',
-  )}</div><div class="stats"><span class="stat">${yen(cost.subtotal)}</span><small>${cost.unknown ? `部分小計 · ${cost.unknown}品未算出` : "材料費合計"}</small></div><p class="subtle">1${esc(recipe.yieldUnit)}あたり ${yen(cost.subtotal / (cookOptions.portions || recipe.yieldAmount))} · 除外材料を含みません</p><div class="nutrition">${button(nut.unknown ? "栄養：未確認の材料あり" : `${qty(nut.totals.energy)} kcal · 詳細`, "nutrition", recipe.id, "secondary")}</div></section><section class="panel"><h2>材料・分量</h2>${cost.lines.map((line, i) => `<div class="row"><div class="row-main"><strong>${esc(line.name)}</strong>${button("◷", "price-history", String(i), "icon-button")}<small>${line.excluded ? "原価対象外" : line.prices.length ? line.prices.map((p) => `${esc(p.date)} ${kindLabel(p.kind)}`).join(" / ") : "価格・換算未確認"}</small></div><div class="money">${qty(line.amount)}${esc(line.unit)}<small>${line.excluded ? "―" : yen(line.cost)}</small></div></div>`).join("")}</section></div><section class="panel"><div class="panel-head"><h2>調理手順</h2>${button(cooking ? "通常表示に戻る" : "調理モード", "cooking", recipe.id, "primary")}</div><ol class="steps">${recipe.steps.map((s) => `<li>${esc(s)}</li>`).join("")}</ol>${button("つくった記録を残す", "cook-save", recipe.id, "primary")}</section>${recipe.sourceId ? button("元資料と照合", "source-view", recipe.sourceId, "secondary") : ""}${safeLink(recipe.sourceUrl, "出典を開く")}</div>`;
+  )}</div><div class="stats"><span class="stat">${yen(cost.subtotal)}</span><small>${cost.unknown ? `部分小計 · ${cost.unknown}品未算出` : "材料費合計"}</small></div><p class="subtle">1${esc(recipe.yieldUnit)}あたり ${yen(cost.subtotal / (cookOptions.portions || recipe.yieldAmount))} · 除外材料を含みません</p><div class="nutrition">${button(nut.unknown ? "栄養：未確認の材料あり" : `${qty(nut.totals.energy)} kcal · 詳細`, "nutrition", recipe.id, "secondary")}</div></section><section class="panel"><h2>材料・分量</h2>${cost.lines.map((line, i) => `<div class="row"><div class="row-main"><strong>${esc(line.name)}</strong>${button("◷", "price-history", String(i), "icon-button")}<small>${line.excluded ? "原価対象外" : line.prices.length ? line.prices.map((p) => `${esc(p.date)} ${kindLabel(p.kind)}`).join(" / ") : "価格・換算未確認"}</small></div><div class="money">${qty(line.amount)}${esc(line.unit)}<small>${line.excluded ? "―" : yen(line.cost)}</small></div></div>`).join("")}</section></div><section class="panel"><div class="panel-head"><h2>調理手順</h2>${button(cooking ? "通常表示に戻る" : "調理モード", "cooking", recipe.id, "primary")}</div><ol class="steps">${recipe.steps.map((s,i) => `<li>${esc(s)}${recipe.stepDetails?.[i]?.photoIds?.[0]?`<img class="step-photo" data-media="${esc(recipe.stepDetails[i].photoIds[0])}" alt="手順${i+1}の写真">`:""}</li>`).join("")}</ol>${button("つくった記録を残す", "cook-save", recipe.id, "primary")}</section>${recipe.sourceId ? button("元資料と照合", "source-view", recipe.sourceId, "secondary") : ""}${safeLink(recipe.sourceUrl, "出典を開く")}</div>`;
 }
 function safeLink(url, label) {
   try {
@@ -1815,6 +1835,14 @@ document.addEventListener("click", async (event) => {
       return;
     }
     if (a === "recipe-print") return recipePrint(find("recipes", id));
+    if (a === "step-add") {$("#recipe-steps").insertAdjacentHTML("beforeend",stepEditorRow());numberSteps();return;}
+    if (["step-up","step-down","step-remove"].includes(a)) {
+      const row=target.closest(".step-editor-row");if(!row)return;
+      if(a==="step-remove")row.remove();
+      else if(a==="step-up"&&row.previousElementSibling)row.previousElementSibling.before(row);
+      else if(a==="step-down"&&row.nextElementSibling)row.nextElementSibling.after(row);
+      numberSteps();return;
+    }
     if (a === "cook-save") return cookSave(find("recipes", id));
     if (a === "manual-price") {
       cookOptions.manual = {
