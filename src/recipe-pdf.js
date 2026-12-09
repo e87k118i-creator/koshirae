@@ -48,7 +48,10 @@ export async function createRecipePdf(recipe, ingredients, {photoBlob, citation=
   function wrap(text,width,size,bold=false){
     font(size,bold);const rows=[];
     for(const paragraph of String(text??'').split(/\r?\n/)){
-      let row='';for(const ch of paragraph){if(row&&ctx.measureText(row+ch).width>width){rows.push(row);row=ch;}else row+=ch;}rows.push(row);
+      let row='';for(const ch of paragraph){
+        const hanging=/[、。，．！？）」』】]/u.test(ch)&&ctx.measureText(row).width<=width;
+        if(row&&ctx.measureText(row+ch).width>width&&!hanging){rows.push(row);row=ch;}else row+=ch;
+      }rows.push(row);
     }return rows;
   }
   async function text(value,{size=21,bold=false,x=M,width=RIGHT-x,gap=9,color=INK}={}){
@@ -64,19 +67,56 @@ export async function createRecipePdf(recipe, ingredients, {photoBlob, citation=
       const url=URL.createObjectURL(photoBlob),image=new Image();
       try {image.src=url;await image.decode();check();const height=300;await room(height+20);const scale=Math.min((RIGHT-M)/image.naturalWidth,height/image.naturalHeight);ctx.fillStyle='#f1f1e8';ctx.fillRect(M,y,RIGHT-M,height);ctx.drawImage(image,M+((RIGHT-M)-image.naturalWidth*scale)/2,y+(height-image.naturalHeight*scale)/2,image.naturalWidth*scale,image.naturalHeight*scale);y+=height+18;} finally {URL.revokeObjectURL(url);}
     }
-    await heading('01　材料');
-    for(const line of recipe.lines||[]){
+    // Keep materials on the left and method on the right on every page.
+    const gutter=44,leftWidth=(RIGHT-M-gutter)/2.8,rightX=M+leftWidth+gutter,rightWidth=RIGHT-rightX;
+    const materials=(recipe.lines||[]).map(line=>{
       const name=ingredients.find(i=>i.id===line.ingredientId)?.name||'名称未確認の材料';
       const quantity=line.amount==null ? line.original||'分量未確認' : new Intl.NumberFormat('ja-JP',{maximumFractionDigits:3}).format(Number(line.amount))+(line.unit||'');
-      const names=wrap(name,650,21),amounts=wrap(quantity,300,21),rows=Math.max(names.length,amounts.length);
-      if(rows*31+12<BOTTOM-195)await room(rows*31+12);
-      for(let i=0;i<rows;i++){await room(31);font();ctx.fillText(names[i]||'',M,y);ctx.textAlign='right';ctx.fillText(amounts[i]||'',RIGHT,y);y+=31;}
-      ctx.strokeStyle='#d8dacb';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(M,y+2);ctx.lineTo(RIGHT,y+2);ctx.stroke();y+=12;
+      return {name,quantity};
+    });
+    font(21);
+    const nameWidth=Math.min(220,Math.max(70,...materials.map(item=>ctx.measureText(item.name).width)));
+    const amountX=M+nameWidth+18,amountWidth=M+leftWidth-amountX;
+    const materialBlocks=materials.map(item=>{
+      const names=wrap(item.name,nameWidth,21),amounts=wrap(item.quantity,amountWidth,21);
+      return Array.from({length:Math.max(names.length,amounts.length)},(_,i)=>({name:names[i]||'',quantity:amounts[i]||''}));
+    });
+    const methodBlocks=(recipe.steps||[]).map((step,i)=>wrap(`${i+1}.　${step}`,rightWidth,22));
+    const leftState={block:0,line:0},rightState={block:0,line:0};
+    const hasMore=(blocks,state)=>state.block<blocks.length;
+    const columnHeading=(label,x,width,top)=>{
+      font(27,true);ctx.fillStyle=GREEN;ctx.fillText(label,x,top);
+      ctx.strokeStyle='#cdd1bd';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(x,top+40);ctx.lineTo(x+width,top+40);ctx.stroke();
+    };
+    function drawColumn(blocks,state,x,top,isMaterial){
+      let cursor=top;
+      while(hasMore(blocks,state)){
+        check();const block=blocks[state.block],remaining=(block.length-state.line)*32+12;
+        // Keep ordinary rows/steps together; split a genuinely page-long block safely.
+        const fullPageCapacity=BOTTOM-(191+20+(isMaterial?87:62));
+        if(state.line===0 && remaining<=fullPageCapacity && cursor+remaining>BOTTOM)break;
+        while(state.line<block.length && cursor+32<=BOTTOM){
+          font(isMaterial?21:22);
+          if(isMaterial){ctx.fillText(block[state.line].name,x,cursor);ctx.fillText(block[state.line].quantity,amountX,cursor);}
+          else ctx.fillText(block[state.line],x,cursor);
+          state.line++;cursor+=32;
+        }
+        if(state.line<block.length)break;
+        if(isMaterial){ctx.strokeStyle='#d8dacb';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(x,cursor+2);ctx.lineTo(x+leftWidth,cursor+2);ctx.stroke();}
+        state.block++;state.line=0;cursor+=12;
+      }
+      return cursor;
     }
-    await heading('02　作り方');
-    for(const [i,step] of (recipe.steps||[]).entries()){
-      const rows=wrap(`${i+1}.　${step}`,RIGHT-M,22);if(rows.length*32+12<BOTTOM-195)await room(rows.length*32+12);
-      await text(`${i+1}.　${step}`,{size:22,gap:10});y+=12;
+    let firstColumns=true;
+    while(firstColumns || hasMore(materialBlocks,leftState) || hasMore(methodBlocks,rightState)){
+      await room(130);y+=20;const top=y;
+      const showLeft=firstColumns||hasMore(materialBlocks,leftState),showRight=firstColumns||hasMore(methodBlocks,rightState);
+      if(showLeft){columnHeading(firstColumns?'01　材料':'01　材料（続き）',M,leftWidth,top);font(15);ctx.fillStyle=GREEN;ctx.fillText('材料',M,top+58);ctx.fillText('分量',amountX,top+58);}
+      if(showRight)columnHeading(firstColumns?'02　作り方':'02　作り方（続き）',rightX,rightWidth,top);
+      const leftEnd=showLeft?drawColumn(materialBlocks,leftState,M,top+87,true):top;
+      const rightEnd=showRight?drawColumn(methodBlocks,rightState,rightX,top+62,false):top;
+      y=Math.max(leftEnd,rightEnd);firstColumns=false;
+      if(hasMore(materialBlocks,leftState)||hasMore(methodBlocks,rightState))await page();
     }
     if(recipe.note){await heading('NOTE　覚書と工夫');await text(recipe.note);}
     let url='';try{const parsed=new URL(recipe.sourceUrl);if(['http:','https:'].includes(parsed.protocol)&&!parsed.username&&!parsed.password)url=parsed.href;}catch{}
