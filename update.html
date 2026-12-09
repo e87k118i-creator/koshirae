@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; object-src 'none'; base-uri 'self'">
+  <title>こしらえを最新版に更新</title>
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <main>
+    <section class="panel">
+      <h1>こしらえを最新版に更新</h1>
+      <p>料理帖・写真・ログイン情報を残したまま、アプリの表示と処理だけを更新します。</p>
+      <p>入力中の画面があれば、内容を控えてから進めてください。</p>
+      <button id="update" type="button">最新版に更新する</button>
+      <p id="status" role="status" aria-live="polite"></p>
+      <a id="open" href="./#manage" hidden>更新したこしらえを開く</a>
+    </section>
+  </main>
+  <script type="module" src="./src/update.js"></script>
+</body>
+</html>
