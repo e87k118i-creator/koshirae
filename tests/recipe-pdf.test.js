@@ -18,7 +18,7 @@ test('two-column pagination preserves all ingredients and steps, including a ste
  const previous=globalThis.document,previousImage=globalThis.Image,draws=[],images=[];
  globalThis.Image=class {naturalWidth=300;naturalHeight=900;async decode(){}};
  globalThis.document={fonts:{ready:Promise.resolve()},createElement:()=>{
-   const context={font:'21px serif',measureText(text){return {width:[...text].length*Number(this.font.match(/(\d+)px/)[1])};},fillText(text,x,y){draws.push({text,x,y});},drawImage(image,x,y,width,height){images.push({x,y,width,height});},fillRect(){},beginPath(){},moveTo(){},lineTo(){},stroke(){}};
+   const context={font:'21px serif',measureText(text){return {width:[...text].length*Number(this.font.match(/(\d+)px/)[1])};},fillText(text,x,y){draws.push({text,x,y});},drawImage(image,x,y,width,height){images.push({x,y,width,height});},save(){},restore(){},roundRect(){},clip(){},fillRect(){},beginPath(){},moveTo(){},lineTo(){},stroke(){}};
    return {width:0,height:0,getContext:()=>context,toBlob:callback=>callback(new Blob([new Uint8Array([255,216,255,217])]))};
  }};
  try {

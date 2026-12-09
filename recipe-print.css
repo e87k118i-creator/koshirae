@@ -54,7 +54,7 @@
 .recipe-paper .paper-columns section { min-width:0; }
 .recipe-paper .paper-step-content.has-photo { display:grid; grid-template-columns:20mm minmax(0,1fr); gap:3mm; align-items:start; }
 .recipe-paper .paper-step-photo { margin:0; break-inside:avoid; }
-.recipe-paper .paper-step-photo img { width:auto; max-width:20mm; height:auto; max-height:20mm; object-fit:contain; background:none; border-radius:6px; }
+.recipe-paper .paper-step-photo img { width:auto; max-width:20mm; height:auto; max-height:20mm; object-fit:contain; background:none; border-radius:8px; }
 .recipe-paper .paper-columns table { width:max-content; max-width:100%; }
 .recipe-paper .paper-columns td,.recipe-paper .paper-columns th { text-align:left; }
 .recipe-paper .paper-columns td:last-child,.recipe-paper .paper-columns th:last-child { padding-left:12px; width:auto; text-align:left; }

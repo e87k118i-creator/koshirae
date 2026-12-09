@@ -113,7 +113,9 @@ export async function createRecipePdf(recipe, ingredients, {photoBlob, stepPhoto
             try {
               image.src=url;await image.decode();check();
               const scale=Math.min(stepImageWidth/image.naturalWidth,stepImageHeight/image.naturalHeight);
-              ctx.drawImage(image,x,cursor+4,image.naturalWidth*scale,image.naturalHeight*scale);
+              const width=image.naturalWidth*scale,height=image.naturalHeight*scale;
+              ctx.save();ctx.beginPath();ctx.roundRect(x,cursor+4,width,height,Math.min(16,width/2,height/2));ctx.clip();
+              ctx.drawImage(image,x,cursor+4,width,height);ctx.restore();
               font(22);ctx.fillText(row.text,x+row.offset,cursor);
             } finally {URL.revokeObjectURL(url);image.src='';}
           } else ctx.fillText(row.text,x+(row.offset||0),cursor);
