@@ -1,5 +1,11 @@
 export const AI_MODEL = "gemini-3.5-flash-lite";
 export const AI_MAX_BYTES = 6 * 1024 * 1024;
+export const isVideo = (type) => ["video/mp4", "video/quicktime"].includes(type);
+export function sourceFileType(file) {
+  if ((!file.type || file.type === "application/octet-stream") && /\.(mp4|mov)$/i.test(file.name || ""))
+    return /\.mov$/i.test(file.name) ? "video/quicktime" : "video/mp4";
+  return file.type;
+}
 const str = (value, max = 4000) =>
   typeof value === "string" ? value.trim().slice(0, max) : "";
 export function publicSourceUrl(value) {
@@ -55,15 +61,20 @@ export function validateAIInput(input) {
   let bytes = 0;
   const normalized = files.map((f, i) => {
     if (
-      !["image/jpeg", "image/png", "image/webp", "application/pdf"].includes(
+      !["image/jpeg", "image/png", "image/webp", "application/pdf", "video/mp4", "video/quicktime"].includes(
         f.type,
       ) ||
       typeof f.data !== "string" ||
       !/^[A-Za-z0-9+/]*={0,2}$/.test(f.data) ||
       f.data.length % 4
     )
-      throw Error("画像・PDFの形式を確認してください");
-    bytes += (f.data.length * 3) / 4;
+      throw Error("画像・PDF・動画（MP4/MOV）の形式を確認してください");
+    if (isVideo(f.type)) {
+      const header = atob(f.data.slice(0, 24));
+      if (header.length < 12 || header.slice(4, 8) !== "ftyp")
+        throw Error("動画の形式を確認してください。MP4またはMOVで保存し直してください");
+    }
+    bytes += (f.data.length * 3) / 4 - (f.data.endsWith("==") ? 2 : f.data.endsWith("=") ? 1 : 0);
     if (!f.data.length || bytes > AI_MAX_BYTES)
       throw Error("解析する資料は合計6MB以内にしてください");
     return {
@@ -184,7 +195,7 @@ export function geminiRequest(input) {
   for (const f of input.files) {
     parts.push({ type: "text", text: "資料ファイル: " + f.name });
     parts.push({
-      type: f.type === "application/pdf" ? "document" : f.type === "video/mp4" ? "video" : "image",
+      type: f.type === "application/pdf" ? "document" : isVideo(f.type) ? "video" : "image",
       mime_type: f.type,
       data: f.data,
     });

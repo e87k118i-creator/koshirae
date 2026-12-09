@@ -40,6 +40,20 @@ test('video must be MP4 and fit remaining budget; oversized response is not sent
 });
 const fixture={title:'トマト煮',ingredients:[{name:'トマト',amount:2,unit:'個',original:'2個',evidence:'トマト2個'}],steps:[{text:'煮込む',evidence:'煮込みます'}],warnings:[]};
 const input={requestId:'11111111-1111-4111-8111-111111111111',environment:'preview',consent:true,url,text:'',files:[]};
+test('uploaded recording bypasses Instagram retrieval in production and sends video bytes', async()=>{
+ let providerCalls=0;
+ const handler=createAIHandler({env:k=>({SUPABASE_URL:'https://db.invalid',SUPABASE_SERVICE_ROLE_KEY:'SERVER_SECRET',KOSHIRAE_GEMINI_API_KEY:'AI_SECRET',KOSHIRAE_AI_ENABLED:'true'})[k],fetcher:async(target,options)=>{
+  if(target.endsWith('/user'))return Response.json({id:'owner'});
+  if(target.endsWith('/reserve_ai_request_v2'))return Response.json('accepted');
+  if(target.endsWith('/finish_ai_request')){assert.equal(JSON.parse(options.body).p_succeeded,true);return Response.json(true);}
+  assert.match(target,/:generateContent$/);providerCalls++;
+  const parts=JSON.parse(options.body).contents[0].parts;
+  assert.equal(parts.at(-1).inlineData.mimeType,'video/quicktime');
+  return Response.json({status:'completed',output_text:JSON.stringify(fixture)});
+ }});
+ const response=await handler(new Request('https://db.invalid/function',{method:'POST',headers:{Authorization:'Bearer fixture','Content-Type':'application/json'},body:JSON.stringify({...input,environment:'production',files:[{type:'video/quicktime',name:'recording.mov',data:Buffer.from(mp4()).toString('base64')}]})}));
+ assert.equal(response.status,200);assert.equal((await response.json()).sourceMethod,'uploaded-video');assert.equal(providerCalls,1);
+});
 test('handler sends fetched evidence instead of unresolved Instagram URL and labels limitations',async()=>{
  for(const environment of ['production','preview']) {
  for(const mode of ['caption','video','blocked','fallback']) {
