@@ -81,7 +81,7 @@ export async function createRecipePdf(recipe, ingredients, {photoBlob, stepPhoto
       const names=wrap(item.name,nameWidth,21),amounts=wrap(item.quantity,amountWidth,21);
       return Array.from({length:Math.max(names.length,amounts.length)},(_,i)=>({name:names[i]||'',quantity:amounts[i]||''}));
     });
-    const stepImageWidth=150,stepImageHeight=120,stepImageGap=20;
+    const stepImageWidth=120,stepImageHeight=96,stepImageGap=20;
     const methodBlocks=(recipe.steps||[]).map((step,i)=>{
       const blob=stepPhotoBlobs[i],offset=blob?stepImageWidth+stepImageGap:0;
       const rows=wrap(`${i+1}.　${step}`,rightWidth-offset,22).map(text=>({text,height:32,offset}));
